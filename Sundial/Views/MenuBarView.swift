@@ -1,0 +1,143 @@
+import SwiftUI
+
+/// The menu bar panel: your routines at a glance, with the same feel as Control Center modules.
+struct MenuBarView: View {
+    let store: AgentStore
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            if store.myItems.isEmpty {
+                Text("No routines yet")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+            } else {
+                VStack(spacing: 2) {
+                    ForEach(store.myItems) { item in
+                        MenuRow(item: item) {
+                            store.selection = item.id
+                            open()
+                        }
+                        .contextMenu { AgentContextMenu(store: store, item: item) }
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+            Divider().padding(.vertical, 6).padding(.horizontal, 12)
+            footer
+        }
+        .padding(.vertical, 6)
+        .frame(width: 320)
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Routines").font(.headline)
+            Spacer()
+            if store.attentionCount > 0 {
+                Label(store.attentionCount == 1 ? "1 needs attention" : "\(store.attentionCount) need attention", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.red)
+                    .contentTransition(.numericText())
+            } else if !store.myItems.isEmpty {
+                Label("All good", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.green)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+        .animation(.smooth, value: store.attentionCount)
+    }
+
+    private var footer: some View {
+        VStack(spacing: 2) {
+            MenuAction(title: "Open Sundial", shortcut: "O") { open() }
+            MenuAction(title: "Settings…", shortcut: ",") { openSettings() }
+            MenuAction(title: "Quit Sundial", shortcut: "Q") { NSApp.terminate(nil) }
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private func open() {
+        openWindow(id: "main")
+        NSApp.activate()
+    }
+
+    private func openSettings() {
+        NSApp.activate()
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+    }
+}
+
+private struct MenuRow: View {
+    let item: AgentItem
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                AgentIcon(definition: item.definition, size: 24)
+                Text(item.definition.displayName)
+                    .lineLimit(1)
+                Spacer(minLength: 12)
+                TimelineView(.everyMinute) { _ in
+                    Text(trailing)
+                        .font(.caption)
+                        .foregroundStyle(item.health.needsAttention ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                        .lineLimit(1)
+                }
+                StatusSymbol(health: item.health)
+                    .font(.caption)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(.primary.opacity(hovering ? 0.08 : 0), in: .rect(cornerRadius: 8, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+
+    private var trailing: String {
+        switch item.health {
+        case .failing, .broken: return item.health.title
+        case .running: return "Running"
+        case .off: return "Off"
+        default:
+            return item.nextRun.map { $0.formatted(.relative(presentation: .named)) } ?? item.health.title
+        }
+    }
+}
+
+/// A menu-style row: text on the left, the keyboard shortcut on the right, highlighted on hover.
+private struct MenuAction: View {
+    let title: LocalizedStringKey
+    let shortcut: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("⌘\(shortcut)")
+                    .foregroundStyle(hovering ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.tertiary))
+            }
+            .foregroundStyle(hovering ? Color.white : Color.primary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(hovering ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .keyboardShortcut(KeyEquivalent(Character(shortcut.lowercased())), modifiers: .command)
+    }
+}

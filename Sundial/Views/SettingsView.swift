@@ -1,0 +1,92 @@
+import ServiceManagement
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable var store: AgentStore
+
+    var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") {
+                GeneralSettings(store: store)
+            }
+            Tab("About", systemImage: "info.circle") {
+                AboutSettings()
+            }
+        }
+        .scenePadding()
+        .frame(width: 480)
+    }
+}
+
+private struct GeneralSettings: View {
+    @Bindable var store: AgentStore
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginError: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Open at login", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { _, enabled in
+                        do {
+                            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                            loginError = nil
+                        } catch {
+                            loginError = error.localizedDescription
+                            launchAtLogin = SMAppService.mainApp.status == .enabled
+                        }
+                    }
+                if let loginError {
+                    Text(loginError).font(.caption).foregroundStyle(.red)
+                }
+            } footer: {
+                Text("Sundial lives in the menu bar and checks your routines every 30 seconds.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Notify me when a routine fails", isOn: $store.notifyOnFailure)
+                    .onChange(of: store.notifyOnFailure) { _, enabled in
+                        if enabled { Task { await store.requestNotificationPermission() } }
+                    }
+                Toggle("Show routines installed by apps", isOn: $store.showThirdParty)
+            }
+            Section {
+                LabeledContent("Schedule backups") {
+                    Button("Show in Finder") {
+                        let url = URL.applicationSupportDirectory.appending(path: "Sundial/Backups")
+                        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            } footer: {
+                Text("Before Sundial changes a schedule, it saves a copy of the plist here.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct AboutSettings: View {
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 96, height: 96)
+            Text("Sundial").font(.title2.weight(.semibold))
+            Text("Version \(version)").foregroundStyle(.secondary)
+            Text("See and manage the launchd routines on your Mac.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Link("github.com/educlopez/sundial", destination: URL(string: "https://github.com/educlopez/sundial")!)
+                .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+    }
+}

@@ -1,0 +1,5 @@
+.DS_Store
+build/
+DerivedData/
+Sundial.xcodeproj/
+Sundial/Resources/Info.plist

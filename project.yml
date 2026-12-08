@@ -1,0 +1,62 @@
+name: Sundial
+options:
+  bundleIdPrefix: com.educlopez
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+targets:
+  Sundial:
+    type: application
+    platform: macOS
+    sources: [Sundial]
+    info:
+      path: Sundial/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Sundial
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleIconName: Sundial
+        LSApplicationCategoryType: public.app-category.developer-tools
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: "© 2026 Eduardo Calvo. MIT License."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.educlopez.sundial
+        ENABLE_HARDENED_RUNTIME: YES
+        # Not sandboxed on purpose: the app reads ~/Library/LaunchAgents and runs launchctl.
+        ENABLE_APP_SANDBOX: NO
+        GENERATE_INFOPLIST_FILE: NO
+        # Sundial.icon is a layered Icon Composer file; Xcode builds the Liquid Glass icon from it.
+        ASSETCATALOG_COMPILER_APPICON_NAME: Sundial
+  SundialTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [SundialTests]
+    dependencies:
+      - target: Sundial
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.educlopez.sundial.tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: $(TEST_HOST)
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Sundial.app/Contents/MacOS/Sundial
+schemes:
+  Sundial:
+    build:
+      targets:
+        Sundial: all
+    test:
+      targets: [SundialTests]
