@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct SundialApp: App {
     @State private var store = AgentStore()
+    @State private var updater = Updater()
 
     var body: some Scene {
         Window("Sundial", id: "main") {
@@ -15,6 +16,9 @@ struct SundialApp: App {
         .defaultSize(width: 1060, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton(updater: updater)
+            }
             CommandGroup(replacing: .help) {
                 Link("Sundial on GitHub", destination: URL(string: "https://github.com/educlopez/sundial")!)
                 Link("About launchd", destination: URL(string: "https://www.launchd.info")!)
@@ -22,7 +26,7 @@ struct SundialApp: App {
         }
 
         MenuBarExtra {
-            MenuBarView(store: store)
+            MenuBarView(store: store, updater: updater)
                 .task { store.startPolling() }
         } label: {
             MenuBarLabel(attention: store.attentionCount)
@@ -30,7 +34,7 @@ struct SundialApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(store: store)
+            SettingsView(store: store, updater: updater)
         }
     }
 }

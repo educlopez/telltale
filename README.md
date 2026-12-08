@@ -30,7 +30,21 @@ Your Mac runs scheduled jobs through launchd: backups, syncs, scripts you set up
 
 ## Install
 
-Sundial is not notarized yet, so build it from source. You need macOS 26 or later, Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requires macOS 26 or later, on Apple silicon or Intel.
+
+1. Download `Sundial-<version>.zip` from the [latest release](https://github.com/educlopez/sundial/releases/latest) and unzip it.
+2. Move **Sundial** to your Applications folder and open it.
+3. Sundial isn't notarized by Apple yet, so the first time macOS says it can't check it for malicious software. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the message about Sundial. You only do this once.
+
+To start Sundial at login, turn on **Open at login** in Settings (⌘,).
+
+### Updates
+
+Sundial checks for a new version once a day and asks before installing it. Updates are signed, and Sundial only installs one whose signature matches the key built into your copy. To check by hand, choose **Sundial → Check for Updates…** or use the item in the menu bar panel.
+
+### Build from source
+
+You need Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
 brew install xcodegen
@@ -39,9 +53,7 @@ cd sundial
 ./scripts/install.sh
 ```
 
-The script builds a Release copy, installs it in `~/Applications` and opens it. Run it again to update.
-
-To start Sundial at login, turn on **Open at login** in Settings (⌘,).
+The script builds a Release copy, installs it in `~/Applications` and opens it.
 
 ## How it works
 
@@ -50,7 +62,7 @@ To start Sundial at login, turn on **Open at login** in Settings (⌘,).
 - Actions use the current `launchctl` verbs: `kickstart -k` to run now, `enable`/`disable` together with `bootstrap`/`bootout` to turn a routine on or off, and `bootout` plus `bootstrap` to reload it after a schedule change.
 - Before it changes a schedule, Sundial copies the plist to `~/Library/Application Support/Sundial/Backups/`.
 
-Sundial is not sandboxed: it has to read `~/Library/LaunchAgents` and run `/bin/launchctl`. It sends nothing over the network.
+Sundial is not sandboxed: it has to read `~/Library/LaunchAgents` and run `/bin/launchctl`. The only network request it makes is the daily update check, which downloads `appcast.xml` from this repository's releases; you can turn it off in Settings.
 
 ## Limits
 

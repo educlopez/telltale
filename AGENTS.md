@@ -11,7 +11,7 @@ xcodebuild -project Sundial.xcodeproj -scheme Sundial -derivedDataPath build \
 ./scripts/install.sh  # Release build into ~/Applications/Sundial.app
 ```
 
-Requirements: macOS 26 or later, Xcode 27, XcodeGen (`brew install xcodegen`).
+Requirements: macOS 26 or later, Xcode 26 or later, XcodeGen (`brew install xcodegen`).
 
 A change is done when the build has no errors and no warnings, and every test passes. For any UI change, also look at it:
 
@@ -51,6 +51,20 @@ design/       source for the icon layers
 - **No emojis** anywhere: UI, code, comments, commits.
 - **Language**: UI, code, comments and docs in English.
 - **Tests**: Swift Testing (`@Test`, `#expect`). Parsing and plist editing need unit tests; views get snapshot tests.
+
+## Releases
+
+Updates reach users through [Sparkle](https://sparkle-project.org). To ship a version:
+
+1. Merge everything into `main` and check that CI passes.
+2. Tag and push: `git tag v1.2.0 && git push origin v1.2.0`.
+3. The `Release` workflow builds a universal app, zips it, signs the zip with the EdDSA key in the `SPARKLE_PRIVATE_KEY` secret, writes `appcast.xml`, and publishes a GitHub release with both files. Release notes come from GitHub's generated notes.
+
+Installed copies read `releases/latest/download/appcast.xml` once a day. The public key is `SUPublicEDKey` in `project.yml`. Never change it: copies already installed would reject every later update. The private key lives in the maintainer's login Keychain (account `sundial`) and in the repository secret; it never goes in the repo.
+
+`CFBundleVersion` is the workflow run number, so it always grows. `MARKETING_VERSION` comes from the tag.
+
+The app is signed ad hoc and not notarized. When a Developer ID is available, add signing and `notarytool` to the workflow before the Package step.
 
 ## Commits
 

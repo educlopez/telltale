@@ -17,11 +17,17 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   Sundial:
     type: application
     platform: macOS
     sources: [Sundial]
+    dependencies:
+      - package: Sparkle
     info:
       path: Sundial/Resources/Info.plist
       properties:
@@ -32,6 +38,11 @@ targets:
         LSApplicationCategoryType: public.app-category.developer-tools
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSHumanReadableCopyright: "© 2026 Eduardo Calvo. MIT License."
+        # Sparkle: the appcast is attached to every GitHub release, so "latest" always points at the newest one.
+        SUFeedURL: https://github.com/educlopez/sundial/releases/latest/download/appcast.xml
+        SUPublicEDKey: nfTEFsJYY8wacJRj7V7VreWC9UXgEhddfrkJVFOo2q0=
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.educlopez.sundial

@@ -3,11 +3,12 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var store: AgentStore
+    @Bindable var updater: Updater
 
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") {
-                GeneralSettings(store: store)
+                GeneralSettings(store: store, updater: updater)
             }
             Tab("About", systemImage: "info.circle") {
                 AboutSettings()
@@ -20,6 +21,7 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     @Bindable var store: AgentStore
+    @Bindable var updater: Updater
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -49,6 +51,12 @@ private struct GeneralSettings: View {
                         if enabled { Task { await store.requestNotificationPermission() } }
                     }
                 Toggle("Show routines installed by apps", isOn: $store.showThirdParty)
+            }
+            Section {
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
+                LabeledContent("Updates") {
+                    CheckForUpdatesButton(updater: updater)
+                }
             }
             Section {
                 LabeledContent("Schedule backups") {

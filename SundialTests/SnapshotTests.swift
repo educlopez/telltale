@@ -30,6 +30,6 @@ struct SnapshotTests {
     @Test func menuBar() throws {
         let store = AgentStore()
         store.setPreviewItems(DemoData.items)
-        try render(MenuBarView(store: store).background(.background), size: CGSize(width: 320, height: 340), name: "menu-bar")
+        try render(MenuBarView(store: store, updater: Updater(start: false)).background(.background), size: CGSize(width: 320, height: 370), name: "menu-bar")
     }
 }

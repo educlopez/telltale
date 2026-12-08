@@ -1,0 +1,72 @@
+name: Release
+
+# Push a tag like v1.2.0 to build Sundial, sign the update for Sparkle and publish a GitHub release.
+# The release carries appcast.xml, so every installed copy finds the update on its next check.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.ref_name }}
+      REPO_URL: https://github.com/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build
+        run: |
+          VERSION="${TAG#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          xcodegen generate
+          xcodebuild -project Sundial.xcodeproj -scheme Sundial -configuration Release \
+            -derivedDataPath build -destination 'generic/platform=macOS' \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            build -quiet
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/Sundial.app "dist/Sundial-$VERSION.zip"
+
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases/generate-notes" -f tag_name="$TAG" --jq .body > notes.md
+          # Sparkle shows an HTML file next to the archive as the release notes in its update dialog.
+          gh api markdown -f text="$(cat notes.md)" -f mode=gfm > "dist/Sundial-$VERSION.html"
+
+      - name: Sign the update and write the appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          KEY_FILE="$RUNNER_TEMP/sparkle_key"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$KEY_FILE"
+          build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file "$KEY_FILE" \
+            --download-url-prefix "$REPO_URL/releases/download/$TAG/" \
+            --link "$REPO_URL" \
+            --maximum-versions 1 \
+            dist
+          rm -f "$KEY_FILE"
+          test -s dist/appcast.xml
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "dist/Sundial-$VERSION.zip" dist/appcast.xml \
+            --title "Sundial $VERSION" --notes-file notes.md --verify-tag

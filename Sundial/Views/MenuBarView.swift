@@ -3,6 +3,7 @@ import SwiftUI
 /// The menu bar panel: your routines at a glance, with the same feel as Control Center modules.
 struct MenuBarView: View {
     let store: AgentStore
+    let updater: Updater
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -56,6 +57,8 @@ struct MenuBarView: View {
     private var footer: some View {
         VStack(spacing: 2) {
             MenuAction(title: "Open Sundial", shortcut: "O") { open() }
+            MenuAction(title: "Check for Updates…", shortcut: nil) { updater.checkForUpdates() }
+                .disabled(!updater.canCheckForUpdates)
             MenuAction(title: "Settings…", shortcut: ",") { openSettings() }
             MenuAction(title: "Quit Sundial", shortcut: "Q") { NSApp.terminate(nil) }
         }
@@ -118,7 +121,7 @@ private struct MenuRow: View {
 /// A menu-style row: text on the left, the keyboard shortcut on the right, highlighted on hover.
 private struct MenuAction: View {
     let title: LocalizedStringKey
-    let shortcut: String
+    let shortcut: String?
     let action: () -> Void
     @State private var hovering = false
 
@@ -127,8 +130,10 @@ private struct MenuAction: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text("⌘\(shortcut)")
-                    .foregroundStyle(hovering ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.tertiary))
+                if let shortcut {
+                    Text("⌘\(shortcut)")
+                        .foregroundStyle(hovering ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.tertiary))
+                }
             }
             .foregroundStyle(hovering ? Color.white : Color.primary)
             .padding(.horizontal, 8)
@@ -138,6 +143,19 @@ private struct MenuAction: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .keyboardShortcut(KeyEquivalent(Character(shortcut.lowercased())), modifiers: .command)
+        .modifier(CommandShortcut(key: shortcut))
+    }
+}
+
+/// Adds a Command shortcut only when the row has one.
+private struct CommandShortcut: ViewModifier {
+    let key: String?
+
+    func body(content: Content) -> some View {
+        if let key, let character = key.lowercased().first {
+            content.keyboardShortcut(KeyEquivalent(character), modifiers: .command)
+        } else {
+            content
+        }
     }
 }
