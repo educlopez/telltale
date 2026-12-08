@@ -54,11 +54,40 @@ design/       source for the icon layers
 
 ## Releases
 
-Updates reach users through [Sparkle](https://sparkle-project.org). To ship a version:
+Updates reach users through [Sparkle](https://sparkle-project.org). Every release shows an update prompt on every installed copy, so each one must be worth that interruption.
 
-1. Merge everything into `main` and check that CI passes.
-2. Tag and push: `git tag v1.2.0 && git push origin v1.2.0`.
-3. The `Release` workflow builds a universal app, zips it, signs the zip with the EdDSA key in the `SPARKLE_PRIVATE_KEY` secret, writes `appcast.xml`, and publishes a GitHub release with both files. Release notes come from GitHub's generated notes.
+### When to release
+
+Agents decide when to release; no one has to ask. After merging into `main`, list what is unreleased:
+
+```sh
+git log --oneline "$(git describe --tags --abbrev=0)"..HEAD
+```
+
+Release when that list contains a change a user would notice:
+
+| Unreleased commits include | Release | Example |
+|---|---|---|
+| A `fix:` for a bug users can hit | Patch, right away | `v1.0.1` |
+| A `feat:`, or a visible UI change | Minor | `v1.1.0` |
+| A breaking change: higher minimum macOS, removed feature, settings or data no longer read | Major | `v2.0.0` |
+
+Do not release when the list holds only `docs:`, `test:`, `ci:`, `chore:` or `refactor:` commits with no visible effect. Leave them for the next release.
+
+- Release at most once a day. Wait to batch changes in progress, unless the release fixes a crash, data loss, or a routine that Sundial breaks.
+- Do not release work that is half done or hidden behind a flag.
+- The version follows the highest row that applies. A tag is never reused: a broken release is fixed with a new patch, never by deleting or moving the tag.
+
+### How to release
+
+1. Make sure CI passed on the commit you are about to tag: `gh run list --branch main --limit 1`.
+2. Build and run the tests locally, and look at any changed UI in demo mode (see "Build and test").
+3. Tag the commit with an annotated tag and push it: `git tag -a v1.2.0 -m "Sundial 1.2.0" && git push origin v1.2.0`.
+4. Watch the workflow until it ends: `gh run watch <run id> --exit-status`.
+5. Check the result: the release has `Sundial-<version>.zip` and `appcast.xml`, and `curl -sL https://github.com/educlopez/sundial/releases/latest/download/appcast.xml` shows the new `shortVersionString`.
+6. Tell the maintainer which version went out and the one-line reason.
+
+The `Release` workflow builds a universal app, zips it, signs the zip with the EdDSA key in the `SPARKLE_PRIVATE_KEY` secret, writes `appcast.xml`, and publishes a GitHub release with both files. Release notes come from GitHub's generated notes, built from the commit messages, so write commit subjects a user can read.
 
 Installed copies read `releases/latest/download/appcast.xml` once a day. The public key is `SUPublicEDKey` in `project.yml`. Never change it: copies already installed would reject every later update. The private key lives in the maintainer's login Keychain (account `sundial`) and in the repository secret; it never goes in the repo.
 
