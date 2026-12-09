@@ -1,0 +1,117 @@
+---
+// App-icon style tile: a squircle with a two-stop diagonal gradient and a
+// frosted-glass glyph (Nucleo "ui" glyphs) lit from the top left.
+import { glyph as glyphs } from "./glyphs";
+
+interface Props {
+  glyph: string;
+  from: string;
+  to: string;
+  size?: number;
+  /** "light" glyph on a vivid tile, "dark" glyph on a pale tile. */
+  ink?: "light" | "dark";
+  /** Window traffic lights in the top-left corner instead of a centred glyph. */
+  dots?: boolean;
+  /** Circular button instead of a squircle. */
+  round?: boolean;
+  class?: string;
+  style?: string;
+}
+
+const { glyph, from, to, size = 64, ink = "light", dots = false, round = false, class: cls, style } = Astro.props;
+if (!glyphs[glyph]) throw new Error(`GlassTile glyph "${glyph}" is not in glyphs.ts`);
+const id = `gt${Math.random().toString(36).slice(2, 9)}`;
+// With traffic lights the tile draws a small window layout (sidebar and rows) instead of the glyph.
+const windowBody =
+  '<rect x="0" y="0" width="6.5" height="12" rx="1.6" fill="currentColor"/><rect x="8.5" y="0" width="9.5" height="2.6" rx="1.3" fill="currentColor"/><rect x="8.5" y="4.7" width="9.5" height="2.6" rx="1.3" fill="currentColor"/><rect x="8.5" y="9.4" width="6" height="2.6" rx="1.3" fill="currentColor"/>';
+const body = (dots ? windowBody : (glyphs[glyph] ?? "")).replaceAll('fill="currentColor"', `fill="url(#${id}-g)"`);
+
+// Squircle in a 100 grid, close to the macOS icon shape.
+const squircle = round
+  ? "M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0Z"
+  : "M24 0H76C92 0 100 8 100 24V76C100 92 92 100 76 100H24C8 100 0 92 0 76V24C0 8 8 0 24 0Z";
+const inkTop = ink === "light" ? "#ffffff" : "#5b6070";
+const inkBottom = ink === "light" ? `color-mix(in oklab, ${from} 35%, white)` : "#2b2f3a";
+const inkTopOpacity = ink === "light" ? 0.97 : 0.95;
+const inkBottomOpacity = ink === "light" ? 0.78 : 0.9;
+const shadowColor = ink === "light" ? `color-mix(in oklab, ${to} 70%, black)` : "#000000";
+// Glyph sits in a 54-unit box, centred. Shifted down when traffic lights are shown.
+const g = dots ? "translate(23 40) scale(3)" : round ? "translate(30 28) scale(2.4)" : "translate(23 23) scale(3)";
+---
+
+<svg
+  class:list={["glass-tile", cls]}
+  style={`--gt-shadow:${to};${style ?? ""}`}
+  width={size}
+  height={size}
+  viewBox="0 0 100 100"
+  aria-hidden="true"
+  focusable="false"
+>
+  <defs>
+    <linearGradient id={`${id}-bg`} x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color={from} />
+      <stop offset="1" stop-color={to} />
+    </linearGradient>
+    <radialGradient id={`${id}-sheen`} cx="0.3" cy="0" r="0.9">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.42" />
+      <stop offset="0.55" stop-color="#fff" stop-opacity="0.06" />
+      <stop offset="1" stop-color="#fff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id={`${id}-rim`} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.85" />
+      <stop offset="0.3" stop-color="#fff" stop-opacity="0.12" />
+      <stop offset="0.85" stop-color="#fff" stop-opacity="0" />
+      <stop offset="1" stop-color="#000" stop-opacity="0.12" />
+    </linearGradient>
+    <linearGradient id={`${id}-g`} gradientUnits="userSpaceOnUse" x1="2" y1="1" x2="16" y2="17">
+      <stop offset="0" stop-color={inkTop} stop-opacity={inkTopOpacity} />
+      <stop offset="1" style={`stop-color:${inkBottom};stop-opacity:${inkBottomOpacity}`} />
+    </linearGradient>
+    <filter id={`${id}-f`} x="-30%" y="-30%" width="160%" height="170%" color-interpolation-filters="sRGB">
+      <!-- soft lift under the glyph -->
+      <feGaussianBlur in="SourceAlpha" stdDeviation="0.55" result="b" />
+      <feOffset in="b" dy="0.55" result="o" />
+      <feFlood style={`flood-color:${shadowColor};flood-opacity:0.32`} />
+      <feComposite in2="o" operator="in" result="drop" />
+      <!-- inner highlight along the top edge -->
+      <feOffset in="SourceAlpha" dy="0.32" result="down" />
+      <feComposite in="SourceAlpha" in2="down" operator="out" result="edge" />
+      <feGaussianBlur in="edge" stdDeviation="0.08" result="edgeB" />
+      <feFlood flood-color="#fff" flood-opacity={ink === "light" ? 0.9 : 0.35} />
+      <feComposite in2="edgeB" operator="in" result="hi" />
+      <!-- inner shade along the bottom edge -->
+      <feOffset in="SourceAlpha" dy="-0.4" result="up" />
+      <feComposite in="SourceAlpha" in2="up" operator="out" result="edge2" />
+      <feGaussianBlur in="edge2" stdDeviation="0.18" result="edge2B" />
+      <feFlood flood-color={to} flood-opacity={ink === "light" ? 0.35 : 0.2} />
+      <feComposite in2="edge2B" operator="in" result="lo" />
+      <feMerge>
+        <feMergeNode in="drop" />
+        <feMergeNode in="SourceGraphic" />
+        <feMergeNode in="lo" />
+        <feMergeNode in="hi" />
+      </feMerge>
+    </filter>
+  </defs>
+  <path d={squircle} fill={`url(#${id}-bg)`} />
+  <path d={squircle} fill={`url(#${id}-sheen)`} />
+  <path d={squircle} fill="none" stroke={`url(#${id}-rim)`} stroke-width="1.6" transform="translate(0.8 0.8) scale(0.984)" />
+  {dots && (
+    <g>
+      <circle cx="25" cy="24" r="4.4" fill="#ff5f57" />
+      <circle cx="38" cy="24" r="4.4" fill="#febc2e" />
+      <circle cx="51" cy="24" r="4.4" fill="#28c840" />
+    </g>
+  )}
+  <g transform={g} filter={`url(#${id}-f)`} set:html={body} />
+</svg>
+
+<style>
+  .glass-tile {
+    display: block;
+    flex: none;
+    overflow: visible;
+    filter: drop-shadow(0 1px 1px rgba(17, 17, 19, 0.08)) drop-shadow(0 10px 14px color-mix(in oklab, var(--gt-shadow) 34%, transparent));
+  }
+</style>

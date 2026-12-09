@@ -1,5 +1,6 @@
 ---
 import Icon from "../components/Icon.astro";
+import GlassTile from "../components/GlassTile.astro";
 import "../styles/global.css";
 
 const download = "https://github.com/educlopez/telltale/releases/latest";
@@ -11,27 +12,59 @@ const title = "Telltale: the telltale signs of everything running on your Mac";
 const description =
   "A native Mac app that shows every routine, schedule and background job on your Mac, explains what failed and why, and lets you fix it. Free and open source.";
 
-// Glossy tiles come from the glyph sheet: c = column 0-5, r = row 0-2.
-// Sheet: r0 chat doc drive calendar inbox download / r1 sync mail photo chart note fork / r2 sparkle send checklist hammer server music
-const heroGt = [
-  { c: 0, r: 1, s: 1.5, x: "-11%", y: "6%", rot: "-8deg", d: "0s" },
-  { c: 3, r: 0, s: 1.55, x: "102%", y: "42%", rot: "8deg", d: "-2s" },
-  { c: 0, r: 2, s: 1.5, x: "-8%", y: "52%", rot: "7deg", d: "-1s" },
-  { c: 3, r: 1, s: 1.25, x: "-3%", y: "78%", rot: "-6deg", d: "-3s" },
-  { c: 2, r: 0, s: 1.35, x: "93%", y: "78%", rot: "6deg", d: "-1.5s" },
-] as const;
+// Tile palettes: two-stop diagonal gradients, light top-left to deep bottom-right.
+const P = {
+  blue: ["#62c4ff", "#2f5bea"],
+  mint: ["#74f3c6", "#11b0e6"],
+  brand: ["#ffc96f", "#f9634f"],
+  pink: ["#ffa64f", "#ff4f86"],
+  violet: ["#d494ff", "#7337ec"],
+  green: ["#c6f062", "#1fae5c"],
+  navy: ["#45557a", "#111a30"],
+  silver: ["#fdfdfe", "#c4c8d1"],
+  white: ["#ffffff", "#e2e4ea"],
+  rose: ["#ff9184", "#e3334d"],
+  teal: ["#6cf0d8", "#0b8f87"],
+  indigo: ["#97a6ff", "#4a3fe0"],
+  sky: ["#8fdcff", "#0a7fd0"],
+} as const;
+type Pal = keyof typeof P;
+type T = { g: string; p: Pal; dots?: boolean };
+const pale: Pal[] = ["silver", "white"];
+const tile = (t: T, size: number) => ({ glyph: t.g, from: P[t.p][0], to: P[t.p][1], size, ink: pale.includes(t.p) ? ("dark" as const) : ("light" as const), dots: t.dots });
+
+const heroTiles = [
+  { t: { g: "play", p: "pink" }, size: 96, x: "-10%", y: "8%", rot: "-8deg", d: "0s" },
+  { t: { g: "calendar", p: "mint" }, size: 92, x: "-7%", y: "50%", rot: "7deg", d: "-1s" },
+  { t: { g: "console", p: "navy" }, size: 70, x: "-1%", y: "79%", rot: "-6deg", d: "-3s" },
+  { t: { g: "command", p: "violet" }, size: 98, x: "101%", y: "40%", rot: "8deg", d: "-2s" },
+  { t: { g: "bellOn", p: "rose" }, size: 78, x: "94%", y: "78%", rot: "6deg", d: "-1.5s" },
+] satisfies { t: T; size: number; x: string; y: string; rot: string; d: string }[];
 const heroGhost = [
-  { icon: "clock", size: 44, x: "-13%", y: "40%", rot: "-10deg", d: "-2s" },
+  { icon: "clock", size: 44, x: "-13%", y: "38%", rot: "-10deg", d: "-2s" },
   { icon: "timeline", size: 46, x: "17%", y: "91%", rot: "0deg", d: "-4s" },
-  { icon: "keyboard", size: 52, x: "103%", y: "12%", rot: "8deg", d: "-1s" },
-  { icon: "window", size: 50, x: "99%", y: "64%", rot: "-6deg", d: "-3s" },
-  { icon: "bolt", size: 38, x: "88%", y: "-4%", rot: "10deg", d: "-5s" },
+  { icon: "keyboard", size: 50, x: "103%", y: "12%", rot: "8deg", d: "-1s" },
+  { icon: "window", size: 48, x: "99%", y: "66%", rot: "-6deg", d: "-3s" },
+  { icon: "bolt", size: 36, x: "88%", y: "-4%", rot: "10deg", d: "-5s" },
 ] as const;
 
-type Cluster = { gt?: [number, number]; icon?: string; tint?: string };
+// Fanned row: one tile per feature, the centre one biggest and in front.
+const fan: (T & { label: string })[] = [
+  { g: "gear", p: "silver", label: "Settings" },
+  { g: "shield", p: "green", label: "Backups" },
+  { g: "bell", p: "violet", label: "Notifications" },
+  { g: "console", p: "navy", label: "Logs" },
+  { g: "gantt", p: "brand", label: "Today timeline" },
+  { g: "play", p: "pink", label: "Run now" },
+  { g: "calendar", p: "mint", label: "Schedule" },
+  { g: "window", p: "white", dots: true, label: "Main window" },
+  { g: "command", p: "blue", label: "Shortcuts" },
+];
+const fanSize = [70, 82, 96, 112, 136, 112, 96, 82, 70];
+
 const features: {
   id: string;
-  cluster: Cluster[];
+  cluster: T[];
   title: string;
   p1: string;
   p2: string;
@@ -39,7 +72,7 @@ const features: {
 }[] = [
   {
     id: "today",
-    cluster: [{ gt: [0, 3] }, { gt: [1, 3] }, { gt: [2, 2] }],
+    cluster: [{ g: "calendar", p: "mint" }, { g: "gantt", p: "brand" }, { g: "clock", p: "blue" }],
     title: "Your whole day, on one line.",
     p1: "Every run your routines have today sits on a 24-hour timeline, one lane per routine. A sun moves along the now line, so you see what already ran and what comes next.",
     p2: "Above it, four tiles count your routines, the ones running, the runs left today and the ones that need attention.",
@@ -50,7 +83,7 @@ const features: {
   },
   {
     id: "health",
-    cluster: [{ gt: [0, 4] }, { gt: [1, 0] }, { gt: [2, 2] }],
+    cluster: [{ g: "alert", p: "rose" }, { g: "checkCircle", p: "green" }, { g: "console", p: "navy" }],
     title: "Know why it failed, in plain English.",
     p1: "Every routine shows one state: OK, Running, Failed, Broken or Off. A failure comes with its exit code explained, so 78 reads as a path that no longer exists.",
     p2: "Next to it you get the last run, the schedule in words, the files it uses and the logs as they are written. Run it now, stop it or turn it off from there.",
@@ -61,18 +94,18 @@ const features: {
   },
   {
     id: "schedule",
-    cluster: [{ icon: "clock", tint: "#ff8a4c" }, { gt: [0, 3] }],
+    cluster: [{ g: "calendarClock", p: "pink" }, { g: "clock", p: "blue" }],
     title: "Change the schedule, not the XML.",
     p1: "Pick times and weekday buttons, a repeat interval, or at login. The preview shows the next three runs before you save.",
     p2: "Telltale changes only the schedule. It backs up the current plist first and reloads the routine for you.",
     panels: [
       { src: "app-editor", w: 400, al: "end", alt: "The Edit Schedule sheet: at set times, 08:00, Monday to Friday selected, and a preview of the next three runs." },
-      { src: "days", w: 328, al: "start", mt: -120, alt: "Weekdays at 8:00, with the buttons from Monday to Friday selected." },
+      { src: "days", w: 328, al: "start", alt: "Weekdays at 8:00, with the buttons from Monday to Friday selected." },
     ],
   },
   {
     id: "menubar",
-    cluster: [{ gt: [2, 1] }, { icon: "bell", tint: "#f43f5e" }],
+    cluster: [{ g: "window", p: "white", dots: true }, { g: "bellOn", p: "violet" }],
     title: "In your menu bar, quietly.",
     p1: "Click the icon for a mini timeline of today and every routine with its next run. Open the window with Cmd+O when you want more.",
     p2: "When a routine fails, a notification tells you which one and why.",
@@ -88,10 +121,10 @@ const dims: Record<string, [number, number]> = {
 const integ = {
   agents: ["Claude Code", "Codex", "Cursor"],
   more: [
-    { icon: "clock", tint: "#3b82f6", label: "Cron jobs" },
-    { icon: "list", tint: "#14b8a6", label: "Login items" },
-    { icon: "cpu", tint: "#8b5cf6", label: "System agents" },
-  ],
+    { t: { g: "clock", p: "blue" }, label: "Cron jobs" },
+    { t: { g: "list", p: "teal" }, label: "Login items" },
+    { t: { g: "cpu", p: "violet" }, label: "System agents" },
+  ] satisfies { t: T; label: string }[],
 };
 
 // Keyboard rows. w = relative width; on = highlighted; sm = small label.
@@ -106,27 +139,39 @@ const keyRows: Key[][] = [
   [{ sm: "fn", w: 1 }, { sm: "ctrl", w: 1 }, { sm: "opt", w: 1 }, { icon: "command", sm: "cmd", w: 1.4, on: true }, { w: 5.2 }, { icon: "command", sm: "cmd", w: 1.4, on: true }, { sm: "opt", w: 1 }, { sm: "", w: 2 }],
 ];
 
-const shortcuts = [
-  { icon: "refresh", label: "Refresh", keys: ["cmd", "R"] },
-  { icon: "play", label: "Run now", keys: ["shift", "cmd", "R"] },
-  { icon: "pencil", label: "Edit schedule", keys: ["cmd", "E"] },
-  { icon: "window", label: "Open window", keys: ["cmd", "O"] },
-  { icon: "sliders", label: "Settings", keys: ["cmd", ","] },
-] as const;
+const shortcuts: { t: T; icon: string; label: string; keys: string[] }[] = [
+  { t: { g: "refresh", p: "sky" }, icon: "refresh", label: "Refresh", keys: ["cmd", "R"] },
+  { t: { g: "play", p: "pink" }, icon: "play", label: "Run now", keys: ["shift", "cmd", "R"] },
+  { t: { g: "pencil", p: "violet" }, icon: "pencil", label: "Edit schedule", keys: ["cmd", "E"] },
+  { t: { g: "window", p: "white", dots: true }, icon: "window", label: "Open window", keys: ["cmd", "O"] },
+  { t: { g: "sliders", p: "silver" }, icon: "sliders", label: "Settings", keys: ["cmd", ","] },
+];
 
-const soon = [
-  { icon: "server", tint: "#22c55e", title: "Running now", body: "Dev servers on forgotten ports, headless browsers that never closed, long jobs. Who started each one, and a button to stop it." },
-  { icon: "branch", tint: "#6366f1", title: "Agent footprint", body: "What Claude Code, Codex and Cursor set up: MCP servers, skills, hooks, worktrees left behind and the space they take." },
-  { icon: "history", tint: "#0ea5e9", title: "Activity feed", body: "What changed and when, with a notification when it happens." },
-  { icon: "sparkle", tint: "#a855f7", title: "Local AI", body: "Uses the AI tools you already have, on your Mac, to explain a routine, diagnose a failure or write one from a sentence. Nothing changes without your OK." },
-  { icon: "calendar", tint: "#f59e0b", title: "Every kind of routine", body: "Create routines, see each run’s history, and find cron jobs, login items and system agents in the same place." },
-] as const;
+const soon: { t: T; title: string; body: string }[] = [
+  { t: { g: "server", p: "green" }, title: "Running now", body: "Dev servers on forgotten ports, headless browsers that never closed, long jobs. Who started each one, and a button to stop it." },
+  { t: { g: "branch", p: "indigo" }, title: "Agent footprint", body: "What Claude Code, Codex and Cursor set up: MCP servers, skills, hooks, worktrees left behind and the space they take." },
+  { t: { g: "history", p: "sky" }, title: "Activity feed", body: "What changed and when, with a notification when it happens." },
+  { t: { g: "sparkle", p: "violet" }, title: "Local AI", body: "Uses the AI tools you already have, on your Mac, to explain a routine, diagnose a failure or write one from a sentence. Nothing changes without your OK." },
+  { t: { g: "calendar", p: "brand" }, title: "Every kind of routine", body: "Create routines, see each run’s history, and find cron jobs, login items and system agents in the same place." },
+];
 
-const support = [
-  { icon: "book", tint: "#3b82f6", title: "Docs", body: "The README covers install, the first open and how Telltale reads your routines.", link: "Read the README", href: repo },
-  { icon: "tag", tint: "#ff8a4c", title: "Release notes", body: "What changed in each version, with the download for every release.", link: "See releases", href: releases },
-  { icon: "alert", tint: "#ef4444", title: "Report an issue", body: "Found a bug or a routine Telltale gets wrong? Tell us on GitHub.", link: "Open an issue", href: issues },
-] as const;
+const support: { t: T; title: string; body: string; link: string; href: string }[] = [
+  { t: { g: "book", p: "blue" }, title: "Docs", body: "The README covers install, the first open and how Telltale reads your routines.", link: "Read the README", href: repo },
+  { t: { g: "tag", p: "brand" }, title: "Release notes", body: "What changed in each version, with the download for every release.", link: "See releases", href: releases },
+  { t: { g: "alert", p: "rose" }, title: "Report an issue", body: "Found a bug or a routine Telltale gets wrong? Tell us on GitHub.", link: "Open an issue", href: issues },
+];
+
+const schedOptions = [
+  { t: { g: "calendarClock", p: "blue" } as T, title: "At set times", sub: "Weekdays at 08:00", on: true },
+  { t: { g: "refresh", p: "mint" } as T, title: "Repeatedly", sub: "Every 30 minutes" },
+  { t: { g: "power", p: "violet" } as T, title: "At login", sub: "When you log in" },
+];
+
+const codes = [
+  { n: "78", t: "Usually a path that no longer exists" },
+  { n: "127", t: "The command was not found" },
+  { n: "126", t: "Found, but not allowed to run" },
+];
 ---
 
 <!doctype html>
@@ -185,9 +230,9 @@ const support = [
             <div class="sky-sun"></div>
             <img class="shot" src="/images/app-today.png" alt="" />
           </div>
-          {heroGt.map((f) => (
+          {heroTiles.map((f) => (
             <span class="float" style={`left:${f.x};top:${f.y};--r:${f.rot};animation-delay:${f.d}`} aria-hidden="true">
-              <span class="gt" style={`--c:${f.c};--r:${f.r};--s:${f.s}`}></span>
+              <GlassTile {...tile(f.t, f.size)} />
             </span>
           ))}
           {heroGhost.map((f) => (
@@ -215,17 +260,29 @@ const support = [
         </a>
       </section>
 
+      <section class="fan-sec wrap" aria-labelledby="fan-title">
+        <ul class="fan reveal" aria-label="What Telltale covers">
+          {fan.map((f, i) => (
+            <li style={`--d:${i - 4};--a:${Math.abs(i - 4)};--fs:${fanSize[i]}px;z-index:${10 - Math.abs(i - 4)}`}>
+              <GlassTile {...tile(f, fanSize[i])} />
+              <span class="sr-only">{f.label}</span>
+            </li>
+          ))}
+        </ul>
+        <div class="sec-head reveal">
+          <p class="eyebrow">Features</p>
+          <h2 id="fan-title">Everything launchd does, in plain sight.</h2>
+          <p class="lede">Health, schedules, logs, today’s runs and the menu bar. One native app, nothing to configure.</p>
+        </div>
+      </section>
+
       <section id="features" class="features wrap">
         {features.map((f) => (
           <article class="feature" id={f.id}>
             <div class="copy reveal">
               <div class="cluster" aria-hidden="true">
                 {f.cluster.map((c, i) => (
-                  c.gt ? (
-                    <span class="gt" style={`--c:${c.gt[0] === undefined ? 0 : c.gt[1]};--r:${c.gt[0]};--s:1.45;--i:${i}`}></span>
-                  ) : (
-                    <span class="tile lg" style={`--tint:${c.tint};--i:${i}`}><Icon name={c.icon as any} size={34} /></span>
-                  )
+                  <GlassTile {...tile(c, 76)} style={`--i:${i}`} />
                 ))}
               </div>
               <h2>{f.title}</h2>
@@ -233,7 +290,12 @@ const support = [
               <p>{f.p2}</p>
             </div>
             <div class={`stackbox reveal sb-${f.id}`}>
-              {f.panels.map((p) => (
+              {f.id === "schedule" ? (
+                <div class="sched">
+                  <img class="panel win" src="/images/app-editor.png" alt={f.panels[0].alt} width="1040" height="1120" loading="lazy" />
+                  <img class="days" src="/images/panels/days.png" alt={f.panels[1].alt} width="656" height="280" loading="lazy" />
+                </div>
+              ) : f.panels.map((p) => (
                 <img
                   class={p.src === "app-editor" ? "panel win" : "panel"}
                   src={p.src === "app-editor" ? "/images/app-editor.png" : `/images/panels/${p.src}.png`}
@@ -258,6 +320,96 @@ const support = [
         ))}
       </section>
 
+      <section class="band-sec wrap" aria-labelledby="band-title">
+        <div class="sec-head reveal">
+          <p class="eyebrow">At a glance</p>
+          <h2 id="band-title">Open it. See everything.</h2>
+          <p class="lede">What ran, what runs next and what broke, the moment you look.</p>
+        </div>
+        <div class="band reveal">
+          <svg class="waves" viewBox="0 0 1200 560" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="wv-bg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#fff3df" />
+                <stop offset="1" stop-color="#ffd9c4" />
+              </linearGradient>
+              <linearGradient id="wv-a" x1="0" y1="0" x2="1" y2="0.4">
+                <stop offset="0" stop-color="#ffd27a" />
+                <stop offset="0.55" stop-color="#ffab5c" />
+                <stop offset="1" stop-color="#fb7d55" />
+              </linearGradient>
+              <linearGradient id="wv-b" x1="0" y1="0.2" x2="1" y2="0.8">
+                <stop offset="0" stop-color="#fb8a57" />
+                <stop offset="0.6" stop-color="#f9634f" />
+                <stop offset="1" stop-color="#e2456a" />
+              </linearGradient>
+              <linearGradient id="wv-c" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ffe3b0" stop-opacity="0.9" />
+                <stop offset="1" stop-color="#ffb8a2" stop-opacity="0.7" />
+              </linearGradient>
+              <radialGradient id="wv-sun" cx="0.82" cy="0.16" r="0.36">
+                <stop offset="0" stop-color="#fff8e6" stop-opacity="1" />
+                <stop offset="1" stop-color="#fff8e6" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="1200" height="560" fill="url(#wv-bg)" />
+            <rect width="1200" height="560" fill="url(#wv-sun)" />
+            <path d="M0 250C170 190 330 200 500 255S850 330 1020 270 1200 210 1200 210V560H0Z" fill="url(#wv-c)" />
+            <path d="M0 330C190 270 360 300 540 350S880 400 1050 330 1200 290 1200 290V560H0Z" fill="url(#wv-a)" />
+            <path d="M0 430C210 380 390 420 600 455S960 470 1200 390V560H0Z" fill="url(#wv-b)" />
+            <path d="M0 431C210 381 390 421 600 456S960 471 1200 391" fill="none" stroke="#fff" stroke-opacity="0.45" stroke-width="2" />
+          </svg>
+          <img class="bc-tl" src="/images/panels/timeline.png" width="1376" height="484" alt="Today’s timeline: one lane per routine and a sun on the now line." loading="lazy" />
+          <img class="bc-rt" src="/images/panels/routines.png" width="696" height="570" alt="The routines list, one failed and one running." loading="lazy" />
+          <img class="bc-ex" src="/images/panels/exit-code.png" width="936" height="396" alt="Exit code 78 explained in plain English." loading="lazy" />
+          <div class="toast bc-toast" aria-hidden="true">
+            <img src="/images/icon.png" width="34" height="34" alt="" />
+            <div>
+              <b>Tidy downloads failed</b>
+              <span>Exit code 78. Usually a path that no longer exists.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ill wrap" aria-label="Scheduling and running">
+        <article class="ic ic-peach reveal">
+          <div class="ic-copy">
+            <h3>Three ways to run.</h3>
+            <p>At set times on the days you pick, every few minutes or hours, or once when you log in.</p>
+            <p>Switch between them in one click. The preview shows the next runs before anything changes.</p>
+          </div>
+          <div class="ic-art opts" aria-hidden="true">
+            {schedOptions.map((o, i) => (
+              <div class={`opt ${o.on ? "on" : ""}`} style={`--i:${i}`}>
+                <GlassTile {...tile(o.t, 46)} />
+                <div><b>{o.title}</b><span>{o.sub}</span></div>
+                {o.on && <span class="tick"><Icon name="check" size={14} /></span>}
+              </div>
+            ))}
+          </div>
+        </article>
+        <article class="ic ic-lilac reveal">
+          <div class="ic-copy">
+            <h3>Run it now. Safely.</h3>
+            <p>Run Now starts a routine on the spot, so you can test a fix without waiting for its next time.</p>
+            <p>Before a schedule changes, Telltale saves a copy of the plist. Nothing else in the file is touched.</p>
+          </div>
+          <div class="ic-art doc-art" aria-hidden="true">
+            <div class="doc">
+              <span class="fold"></span>
+              <code>&lt;key&gt;Label&lt;/key&gt;</code>
+              <code class="ind">&lt;string&gt;tidy.downloads&lt;/string&gt;</code>
+              <code>&lt;key&gt;StartCalendarInterval&lt;/key&gt;</code>
+              <code class="ind">&lt;key&gt;Hour&lt;/key&gt; 8</code>
+              <b class="big">PLIST</b>
+            </div>
+            <div class="saved"><Icon name="archive" size={15} />Backed up</div>
+            <GlassTile class="runbtn" glyph="play" from={P.brand[0]} to={P.brand[1]} size={132} round />
+          </div>
+        </article>
+      </section>
+
       <section id="works" class="works wrap">
         <div class="sec-head reveal">
           <p class="eyebrow">Works with</p>
@@ -267,9 +419,9 @@ const support = [
         <div class="int-grid">
           <article class="int tint-orange reveal">
             <div class="int-art" aria-hidden="true">
-              <span class="gt fade" style="--c:3;--r:0;--s:1.4"></span>
-              <span class="gt fade" style="--c:1;--r:0;--s:1.4"></span>
-              <span class="tile lg front" style="--tint:#ff8a4c"><Icon name="terminal" size={34} /></span>
+              <GlassTile {...tile({ g: "calendar", p: "mint" }, 68)} class="side l" />
+              <GlassTile {...tile({ g: "console", p: "navy" }, 68)} class="side r" />
+              <GlassTile {...tile({ g: "terminal", p: "brand" }, 92)} class="front" />
             </div>
             <span class="badge live">Live today</span>
             <h3>launchd</h3>
@@ -277,9 +429,9 @@ const support = [
           </article>
           <article class="int tint-violet reveal">
             <div class="int-art" aria-hidden="true">
-              <span class="gt fade" style="--c:0;--r:2;--s:1.4"></span>
-              <span class="tile lg front" style="--tint:#8b5cf6"><Icon name="sparkle" size={34} /></span>
-              <span class="gt fade" style="--c:3;--r:2;--s:1.4"></span>
+              <GlassTile {...tile({ g: "branch", p: "indigo" }, 68)} class="side l" />
+              <GlassTile {...tile({ g: "server", p: "green" }, 68)} class="side r" />
+              <GlassTile {...tile({ g: "sparkle", p: "violet" }, 92)} class="front" />
             </div>
             <span class="badge">Coming soon</span>
             <h3>Your AI agents</h3>
@@ -292,7 +444,7 @@ const support = [
             <ul class="trio" aria-label="Kinds of routine coming soon">
               {integ.more.map((m) => (
                 <li>
-                  <span class="tile lg" style={`--tint:${m.tint}`}><Icon name={m.icon as any} size={34} /></span>
+                  <GlassTile {...tile(m.t, 72)} />
                   <span>{m.label}</span>
                 </li>
               ))}
@@ -303,14 +455,14 @@ const support = [
             </div>
           </article>
           <a class="int small link reveal" href={skill}>
-            <span class="tile lg" style="--tint:#14b8a6"><Icon name="book" size={32} /></span>
+            <GlassTile {...tile({ g: "book", p: "teal" }, 72)} />
             <div>
               <p>Teach your coding agent to set up routines properly, with the Telltale agent skill.</p>
               <b>View the skill <Icon name="arrowUpRight" size={16} /></b>
             </div>
           </a>
           <a class="int small link reveal" href={issues}>
-            <span class="tile lg" style="--tint:#ff8a4c"><Icon name="bolt" size={32} /></span>
+            <GlassTile {...tile({ g: "bolt", p: "brand" }, 72)} />
             <div>
               <p>Want Telltale to show something else on your Mac?</p>
               <b>Request a feature <Icon name="arrowUpRight" size={16} /></b>
@@ -342,7 +494,7 @@ const support = [
               ))}
             </div>
             <div class="hud" aria-hidden="true">
-              <span class="tile" style="--tint:#f9634f"><Icon name="play" size={22} /></span>
+              <GlassTile {...tile({ g: "play", p: "pink" }, 50)} />
               <div>
                 <b>Backup photos</b>
                 <span>Running now</span>
@@ -352,7 +504,7 @@ const support = [
           <ul class="sc-grid">
             {shortcuts.map((s) => (
               <li class="reveal">
-                <Icon name={s.icon} size={24} />
+                <GlassTile {...tile(s.t, 52)} />
                 <span class="lbl">{s.label}</span>
                 <span class="combo">
                   {s.keys.map((key) => (
@@ -378,7 +530,7 @@ const support = [
             {soon.map((s) => (
               <article class="card soon reveal">
                 <div class="row">
-                  <span class="tile" style={`--tint:${s.tint}`}><Icon name={s.icon} size={24} /></span>
+                  <GlassTile {...tile(s.t, 56)} />
                   <span class="badge">Coming soon</span>
                 </div>
                 <h3>{s.title}</h3>
@@ -399,6 +551,9 @@ const support = [
             <h3>Exit codes in plain English.</h3>
             <p>No more looking up what 78 or 127 means. Telltale says what happened and what usually causes it.</p>
             <img src="/images/panels/exit-code.png" width="468" height="198" alt="Exit code 78 for Tidy downloads: launchd cannot start the program. Usually a path that no longer exists." loading="lazy" />
+            <ul class="codes" aria-label="Examples">
+              {codes.map((c) => <li><b>{c.n}</b><span>{c.t}</span></li>)}
+            </ul>
           </article>
           <article class="bc glyphs reveal">
             <div>
@@ -422,7 +577,7 @@ const support = [
 08:00:07  exited 0</pre>
           </article>
           <article class="bc reveal">
-            <span class="tile" style="--tint:#14b8a6"><Icon name="archive" size={24} /></span>
+            <GlassTile {...tile({ g: "archive", p: "teal" }, 56)} />
             <h3>A backup before every change.</h3>
             <p>The old plist is saved before a schedule changes.</p>
           </article>
@@ -438,22 +593,22 @@ const support = [
             <p>Native Swift and SwiftUI, with Liquid Glass, SF Symbols, the menu bar and a layered icon. It looks and behaves like the apps that came with your Mac.</p>
           </article>
           <article class="bc reveal">
-            <span class="tile" style="--tint:#6366f1"><Icon name="bolt" size={24} /></span>
+            <GlassTile {...tile({ g: "bolt", p: "indigo" }, 56)} />
             <h3>No account.</h3>
             <p>Free. Open it and it works.</p>
           </article>
           <article class="bc reveal">
-            <span class="tile" style="--tint:#22c55e"><Icon name="shield" size={24} /></span>
+            <GlassTile {...tile({ g: "shield", p: "green" }, 56)} />
             <h3>Signed updates.</h3>
             <p>Sparkle installs only updates signed with Telltale’s key.</p>
           </article>
           <article class="bc reveal">
-            <span class="tile" style="--tint:#52525b"><Icon name="github" size={24} /></span>
+            <GlassTile {...tile({ g: "branch", p: "navy" }, 56)} />
             <h3>Open source.</h3>
             <p>MIT licensed. Read every line.</p>
           </article>
           <article class="bc reveal">
-            <span class="tile" style="--tint:#0ea5e9"><Icon name="cpu" size={24} /></span>
+            <GlassTile {...tile({ g: "cpu", p: "sky" }, 56)} />
             <h3>Low CPU.</h3>
             <p>It checks every 30 seconds and stays out of the way.</p>
           </article>
@@ -509,7 +664,7 @@ const support = [
         <div class="sup-grid">
           {support.map((s) => (
             <a class="sup reveal" href={s.href}>
-              <span class="tile lg" style={`--tint:${s.tint}`}><Icon name={s.icon} size={32} /></span>
+              <GlassTile {...tile(s.t, 76)} />
               <h3>{s.title}</h3>
               <p>{s.body}</p>
               <b>{s.link} <Icon name="arrowUpRight" size={15} /></b>
@@ -582,42 +737,85 @@ const support = [
   .newpill img { width: 34px; height: 25px; object-fit: cover; object-position: top left; border-radius: 6px; background: var(--dawn); }
 
   /* Feature sections */
-  .features { display: grid; gap: 150px; padding: 40px 0 150px; }
+  .features { display: grid; gap: 160px; padding: 40px 0 160px; }
   .feature { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 56px; align-items: center; }
   .copy { display: grid; gap: 16px; justify-items: start; max-width: 400px; }
   .copy h2 { font-size: clamp(32px, 4vw, 44px); margin-top: 8px; }
   .copy p { color: var(--text-2); }
   .cluster { display: flex; height: 80px; align-items: center; margin-bottom: 4px; }
-  .cluster > * { margin-left: -14px; rotate: calc((var(--i) - 1) * 7deg); position: relative; z-index: calc(3 - var(--i)); }
-  .cluster > :first-child { margin-left: 0; }
-  .cluster :global(.gt) { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.12)); }
-  .stackbox { display: grid; justify-items: center; padding: 36px 24px; border-radius: 30px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line); position: relative; min-height: 360px; align-content: center; overflow: hidden; }
+  .cluster > :global(svg) { margin-left: -18px; rotate: calc((var(--i) - 1) * 7deg); position: relative; z-index: calc(3 - var(--i)); }
+  .cluster > :global(svg:first-child) { margin-left: 0; }
+  .stackbox { display: grid; justify-items: center; padding: 40px 28px; border-radius: 32px; background: linear-gradient(180deg, var(--bg-soft), color-mix(in oklab, var(--bg-soft) 70%, var(--bg))); box-shadow: var(--hair); position: relative; min-height: 360px; align-content: center; overflow: hidden; }
   .panel { width: min(var(--w), 100%); height: auto; margin-top: var(--mt); justify-self: var(--al); position: relative; z-index: 1; }
   .panel + .panel { z-index: 2; }
   .panel.win { border-radius: 18px; }
-  .sb-schedule .panel.win { background: #fff; filter: drop-shadow(0 12px 26px rgba(17, 17, 19, 0.16)); }
+  .sched { position: relative; width: min(400px, 100%); justify-self: end; margin-right: 4%; }
+  .sched .win { width: 100%; height: auto; background: #fff; box-shadow: 0 0 0 0.5px rgba(17, 17, 19, 0.1), 0 2px 6px rgba(17, 17, 19, 0.05), 0 24px 44px -18px rgba(17, 17, 19, 0.28); }
+  /* The days card zooms in on the editor's day buttons and stays clear of the preview rows. */
+  .sched .days { position: absolute; width: 82%; max-width: none; left: -34%; top: 13.5%; z-index: 2; height: auto; }
   .toast { position: absolute; z-index: 3; bottom: 56px; right: 16px; width: min(260px, 70%); display: flex; gap: 10px; padding: 12px; border-radius: 18px; background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(16px); box-shadow: 0 14px 34px -8px rgba(17, 17, 19, 0.3), inset 0 0 0 1px rgba(17, 17, 19, 0.06); color: #111113; font-size: 13px; line-height: 1.35; }
   .toast img { border-radius: 8px; flex: none; }
   .toast div { display: grid; gap: 2px; }
   .toast span { color: #5d5d66; }
 
+  /* Fanned tile row */
+  .fan-sec { padding: 56px 0 24px; }
+  .fan { list-style: none; margin: 0 auto 36px; padding: 0; display: flex; justify-content: center; align-items: center; height: 170px; }
+  .fan li { position: relative; margin-inline: -9px; translate: 0 calc(var(--a) * 3px); rotate: calc(var(--d) * 3deg); line-height: 0; }
+
+  /* Wavy band */
+  .band-sec { padding: 0 0 72px; }
+  .band { position: relative; aspect-ratio: 1120 / 560; border-radius: 36px; overflow: hidden; isolation: isolate; box-shadow: var(--hair), 0 40px 80px -40px var(--coral-shadow); }
+  .waves { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .band > img { position: absolute; height: auto; filter: drop-shadow(0 24px 34px rgba(120, 30, 20, 0.22)); }
+  .bc-tl { width: 58%; left: 21%; top: 9%; z-index: 2; }
+  .bc-rt { width: 27%; left: 3%; top: 38%; rotate: -4deg; z-index: 3; }
+  .bc-ex { width: 38%; right: 3%; top: 54%; rotate: 3deg; z-index: 3; }
+  .bc-toast { top: 6%; right: 3%; bottom: auto; rotate: 2deg; z-index: 4; }
+
+  /* Illustrated cards */
+  .ill { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-bottom: 150px; }
+  .ic { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; min-height: 380px; padding: 40px 0 40px 40px; border-radius: 32px; overflow: hidden; box-shadow: var(--hair); }
+  .ic-peach { background: linear-gradient(160deg, color-mix(in oklab, #ffb752 20%, var(--bg)) 0%, color-mix(in oklab, #f9634f 12%, var(--bg)) 100%); }
+  .ic-lilac { background: linear-gradient(160deg, color-mix(in oklab, #b892ff 16%, var(--bg)) 0%, color-mix(in oklab, #f9634f 10%, var(--bg)) 100%); }
+  .ic-copy { display: grid; gap: 12px; align-content: start; position: relative; z-index: 2; }
+  .ic-copy h3 { font-size: 28px; font-weight: 750; letter-spacing: -0.035em; line-height: 1.1; margin-bottom: 4px; }
+  .ic-copy p { color: var(--text-2); font-size: 16px; }
+  .ic-art { position: relative; }
+  .opts { display: grid; align-content: center; gap: 12px; margin-right: -24px; }
+  .opt { display: flex; align-items: center; gap: 12px; width: 250px; padding: 12px 18px 12px 12px; border-radius: 20px; background: var(--card); box-shadow: var(--hair), var(--shadow-lg); rotate: calc((var(--i) - 1) * -5deg); translate: calc(var(--i) * 18px) 0; position: relative; }
+  .opt div { display: grid; line-height: 1.3; }
+  .opt b { font-size: 15px; }
+  .opt span:not(.tick) { font-size: 13px; color: var(--text-3); }
+  .opt.on { box-shadow: 0 0 0 2.5px #3b82f6, var(--shadow-lg); z-index: 2; }
+  .tick { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #62c4ff, #2f5bea); box-shadow: 0 0 0 2.5px var(--card), 0 4px 10px -2px rgba(47, 91, 234, 0.5); }
+  .tick :global(svg *) { stroke-width: 2.4; }
+  .doc-art { min-height: 300px; }
+  .doc { position: absolute; left: 22px; top: 6px; right: -70px; bottom: -40px; padding: 26px 24px; border-radius: 20px 20px 0 0; background: var(--card); box-shadow: var(--hair), var(--shadow-lg); rotate: 4deg; display: grid; align-content: start; gap: 6px; overflow: hidden; }
+  .doc code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-3); white-space: nowrap; }
+  .doc code.ind { padding-left: 16px; color: var(--text-2); }
+  .doc .fold { position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: linear-gradient(225deg, var(--bg) 50%, color-mix(in oklab, var(--text) 8%, var(--card)) 50%); border-bottom-left-radius: 10px; }
+  .doc .big { position: absolute; left: 22px; bottom: 44px; font-size: 118px; font-weight: 850; letter-spacing: -0.05em; line-height: 0.9; background: linear-gradient(180deg, color-mix(in oklab, #f9634f 55%, var(--card)), color-mix(in oklab, #f9634f 12%, var(--card))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .saved { position: absolute; z-index: 3; left: -8px; top: 54%; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #0b8f87; background: var(--card); box-shadow: var(--hair), var(--shadow-lg); rotate: -4deg; }
+  .doc-art :global(.runbtn) { position: absolute; z-index: 2; left: 30%; top: 14%; }
+
   /* Works with */
   .works { padding-bottom: 150px; }
   .int-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  .int { position: relative; display: grid; gap: 10px; align-content: start; justify-items: center; text-align: center; padding: 28px 28px 32px; border-radius: 28px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .int { position: relative; display: grid; gap: 10px; align-content: start; justify-items: center; text-align: center; padding: 28px 28px 32px; border-radius: 28px; background: var(--bg-soft); box-shadow: var(--hair), 0 1px 2px rgba(17, 17, 19, 0.03); overflow: hidden; }
   .int.tint-orange { background: color-mix(in oklab, #ff8a4c 14%, var(--bg)); }
   .int.tint-violet { background: color-mix(in oklab, #8b5cf6 12%, var(--bg)); }
   .int h3 { font-size: 26px; font-weight: 750; letter-spacing: -0.03em; }
   .int p { color: var(--text-2); max-width: 36ch; }
   .int-art { position: relative; height: 130px; width: 100%; display: grid; place-items: center; }
-  .int-art > * { position: absolute; }
-  .int-art :global(.fade) { opacity: 0.55; filter: saturate(0.8); }
-  .int-art :global(.gt:first-child) { transform: translateX(-80px) rotate(-8deg); }
-  .int-art :global(.gt:last-child) { transform: translateX(80px) rotate(8deg); }
-  .int-art .front { z-index: 2; width: 84px; height: 84px; border-radius: 22px; }
+  .int-art > :global(svg) { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+  .int-art :global(.side) { opacity: 0.9; }
+  .int-art :global(.side.l) { transform: translateX(-66px) rotate(-9deg); }
+  .int-art :global(.side.r) { transform: translateX(66px) rotate(9deg); }
+  .int-art :global(.front) { z-index: 2; }
   .badge.live { color: #15803d; background: color-mix(in oklab, #22c55e 16%, transparent); }
   .chips { list-style: none; margin: 6px 0 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-  .chips li { height: 30px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 550; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  .chips li { height: 30px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 550; background: var(--card); box-shadow: var(--hair), 0 1px 2px rgba(17, 17, 19, 0.03); }
   .int.wide { grid-column: 1 / -1; grid-template-columns: auto 1fr; gap: 40px; text-align: left; justify-items: start; align-items: center; padding: 28px 36px; }
   .trio { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; }
   .trio li { display: grid; justify-items: center; gap: 8px; font-size: 13px; font-weight: 550; color: var(--text-2); }
@@ -643,10 +841,10 @@ const support = [
   .key.on small { color: rgba(255, 255, 255, 0.9); }
   .hud { position: absolute; right: -4%; bottom: -14%; display: flex; align-items: center; gap: 12px; padding: 14px 18px 14px 14px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow), 0 24px 40px -16px rgba(17, 17, 19, 0.3), inset 0 0 0 1px var(--line); animation: bob 7s ease-in-out infinite; }
   .hud div { display: grid; font-size: 14px; line-height: 1.3; }
-  .hud span:not(.tile) { color: var(--text-3); font-size: 13px; }
+  .hud span { color: var(--text-3); font-size: 13px; }
   .sc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
-  .sc-grid li { display: grid; justify-items: center; gap: 10px; padding: 24px 12px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); text-align: center; }
-  .sc-grid li > :global(svg) { color: var(--sun); }
+  .sc-grid li { display: grid; justify-items: center; gap: 10px; padding: 24px 12px; border-radius: 22px; background: var(--card); box-shadow: var(--hair), 0 1px 2px rgba(17, 17, 19, 0.03); text-align: center; }
+  .sc-grid li > :global(svg) { margin-bottom: 2px; }
   .lbl { font-size: 15px; font-weight: 600; }
   .combo { display: inline-flex; gap: 4px; }
   kbd { min-width: 28px; height: 28px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; font: 600 13px/1 -apple-system, system-ui, sans-serif; color: var(--text); background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 var(--line); }
@@ -656,7 +854,7 @@ const support = [
   .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; }
   .grid .card { grid-column: span 2; }
   .grid .card:nth-child(n + 4) { grid-column: span 3; }
-  .card { background: var(--card); border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--line); padding: 28px; display: grid; gap: 12px; align-content: start; }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--hair), 0 1px 2px rgba(17, 17, 19, 0.03); padding: 28px; display: grid; gap: 12px; align-content: start; }
   .card h3 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin-top: 6px; }
   .card p { color: var(--text-2); }
   .soon .row { display: flex; justify-content: space-between; align-items: center; }
@@ -664,12 +862,15 @@ const support = [
   /* Catalogue */
   .cat { padding: 130px 0 130px; }
   .bento { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(210px, auto); gap: 18px; }
-  .bc { display: grid; gap: 8px; align-content: start; padding: 26px; border-radius: 26px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .bc { display: grid; gap: 8px; align-content: start; padding: 26px; border-radius: 26px; background: var(--bg-soft); box-shadow: var(--hair), 0 1px 2px rgba(17, 17, 19, 0.03); overflow: hidden; }
   .bc h3 { font-size: 20px; font-weight: 720; letter-spacing: -0.025em; line-height: 1.2; }
   .bc p { color: var(--text-2); font-size: 15.5px; }
-  .bc.big { grid-column: span 2; grid-row: span 2; grid-template-rows: auto auto 1fr; }
+  .bc.big { grid-column: span 2; grid-row: span 2; grid-template-rows: auto auto 1fr auto; background: radial-gradient(110% 70% at 50% 55%, color-mix(in oklab, #f9634f 9%, var(--bg-soft)) 0%, var(--bg-soft) 70%); }
   .bc img { height: auto; }
-  .bc.big img { width: 100%; max-width: 468px; justify-self: center; align-self: end; margin: 8px 0 -10px; }
+  .bc.big img { width: 100%; max-width: 468px; justify-self: center; align-self: center; margin: 4px 0; }
+  .codes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .codes li { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 12px; background: var(--card); box-shadow: var(--hair); font-size: 14px; color: var(--text-2); }
+  .codes b { min-width: 44px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px; font: 650 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--rose); background: color-mix(in oklab, var(--rose) 11%, transparent); font-variant-numeric: tabular-nums; }
   .bc.glyphs { grid-column: span 2; grid-template-columns: 0.75fr 1.5fr; align-items: center; }
   .bc.glyphs img { width: 118%; max-width: none; margin: -10px -40px -10px -10px; }
   .bc.mac { grid-column: span 2; grid-row: span 2; align-content: center; justify-items: center; text-align: center; gap: 12px; background: radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, #ffb752 30%, var(--bg)) 0%, var(--bg-soft) 70%); padding: 40px; }
@@ -677,9 +878,9 @@ const support = [
   .bc.mac .sub2 { font-weight: 650; color: var(--text); }
   .bc.mac p:last-child { max-width: 42ch; }
   .bc.mac img { filter: drop-shadow(0 16px 24px var(--coral-shadow)); }
-  .bc > .tile { margin-bottom: 10px; }
+  .bc > :global(svg:first-child) { margin-bottom: 10px; }
   .mini { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-  .mini li { font-size: 13.5px; font-weight: 550; padding: 7px 12px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+  .mini li { font-size: 13.5px; font-weight: 550; padding: 7px 12px; border-radius: 10px; background: var(--card); box-shadow: var(--hair), 0 1px 2px rgba(17, 17, 19, 0.03); font-variant-numeric: tabular-nums; }
   .mini li:first-child { color: var(--rose); }
   .log { margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: #17171a; color: #c9c9d1; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; }
   .switch { width: 52px; height: 32px; border-radius: 999px; background: color-mix(in oklab, var(--text) 16%, var(--bg)); padding: 3px; margin-bottom: 10px; }
@@ -689,7 +890,7 @@ const support = [
   .glass i:first-child { left: 0; top: 0; background: linear-gradient(135deg, #ffb752, #f9634f); }
   .glass i:last-child { left: 20px; top: 12px; }
   .ld { width: 64px; height: 36px; margin-bottom: 16px; display: flex; }
-  .ld i { width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
+  .ld i { width: 36px; height: 36px; border-radius: 50%; box-shadow: var(--hair), 0 1px 2px rgba(17, 17, 19, 0.03); }
   .ld i:first-child { background: #fff; }
   .ld i:last-child { background: #1b1b1f; margin-left: -8px; }
 
@@ -713,7 +914,7 @@ const support = [
   .final .req { max-width: 56ch; margin-top: 4px; }
   .support { padding-bottom: 110px; }
   .sup-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  .sup { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 32px 26px; border-radius: 26px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; transition: transform 200ms ease; }
+  .sup { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 32px 26px; border-radius: 26px; background: var(--bg-soft); box-shadow: var(--hair), 0 1px 2px rgba(17, 17, 19, 0.03); text-decoration: none; transition: transform 200ms ease; }
   .sup:hover { transform: translateY(-3px); }
   .sup h3 { font-size: 22px; font-weight: 720; letter-spacing: -0.025em; margin-top: 8px; }
   .sup p { color: var(--text-2); font-size: 15.5px; }
@@ -728,6 +929,7 @@ const support = [
 
   @media (max-width: 1000px) {
     .float { display: none; }
+    .ill { grid-template-columns: 1fr; }
     .bento { grid-template-columns: repeat(2, 1fr); }
     .bc.big, .bc.glyphs, .bc.mac { grid-column: 1 / -1; grid-row: auto; }
     .sc-grid { grid-template-columns: repeat(3, 1fr); }
@@ -751,6 +953,18 @@ const support = [
     .hud { right: 0; bottom: -22%; }
     .kb-wrap { margin-bottom: 80px; }
     .works { padding-bottom: 100px; }
+    .ill { padding-bottom: 100px; }
+    .fan { height: 120px; }
+    .fan li { margin-inline: -5px; }
+    .fan li:nth-child(1), .fan li:nth-child(9) { display: none; }
+    .fan li :global(svg) { width: calc(var(--fs) * 0.6); height: calc(var(--fs) * 0.6); }
+    .band { aspect-ratio: 4 / 5; border-radius: 28px; }
+    .bc-tl { width: 92%; left: 4%; top: 6%; }
+    .bc-rt { width: 52%; left: 2%; top: 36%; }
+    .bc-ex { width: 66%; right: 2%; top: 64%; }
+    .bc-toast { display: none; }
+    .sched { margin-right: 0; }
+    .sched .days { left: -6%; width: 74%; top: 15%; }
   }
   @media (max-width: 560px) {
     .sc-grid { grid-template-columns: 1fr 1fr; }
@@ -761,6 +975,11 @@ const support = [
     .bc.glyphs img { margin: 0; }
     .sub { font-size: 17px; }
     .desktop { border-radius: 18px; }
-    .toast { position: relative; top: auto; right: auto; width: 100%; margin-top: 12px; }
+    .toast:not(.bc-toast) { position: relative; top: auto; right: auto; width: 100%; margin-top: 12px; }
+    .ic { grid-template-columns: 1fr; padding: 30px 0 0 26px; min-height: 0; }
+    .ic-copy { padding-right: 26px; }
+    .opts { padding: 18px 0 34px; }
+    .opt { width: 236px; }
+    .doc-art { min-height: 260px; }
   }
 </style>

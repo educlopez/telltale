@@ -1,106 +1,31 @@
 ---
-// Glyphs from the Nucleo icon library (core and social-media families).
+// Small inline icons: Nucleo "ui" outline glyphs (18px grid), plus the GitHub mark
+// from Nucleo's social-media family.
+import { outline } from "./glyphs";
+
 interface Props {
-  name: IconName;
+  name: string;
   size?: number;
   label?: string;
 }
 
-type Def = { viewBox: string; body: string; stroke?: boolean };
-// Outline glyphs share one 24 grid, round caps and a 1.7 stroke.
-const o = (body: string): Def => ({ viewBox: "0 0 24 24", body, stroke: true });
-
-const icons = {
-  calendar: {
-    viewBox: "0 0 24 24",
-    body: '<rect x="6" width="2" height="5"/><rect x="16" width="2" height="5"/><path d="m20,3H4c-1.654,0-3,1.346-3,3v12c0,1.654,1.346,3,3,3h16c1.654,0,3-1.346,3-3V6c0-1.654-1.346-3-3-3Zm0,16H4c-.551,0-1-.448-1-1v-9h18v9c0,.552-.449,1-1,1Z"/>',
-  },
-  console: {
-    viewBox: "0 0 24 24",
-    body: '<path fill-rule="evenodd" clip-rule="evenodd" d="M2 2V22H22V2H2ZM5.58579 15.5L9.08579 12L5.58579 8.5L7 7.08579L11.9142 12L7 16.9142L5.58579 15.5ZM18 13V11H14V13H18ZM18 7L11 7V9L18 9V7ZM18 15V17L11 17V15L18 15Z"/>',
-  },
-  sparkle: {
-    viewBox: "0 0 24 24",
-    body: '<path d="M16.5 9.46143L14.3884 14.3884L9.46143 16.5L14.3884 18.6116L16.5 23.5386L18.6116 18.6116L23.5386 16.5L18.6116 14.3884L16.5 9.46143Z"/><path d="M7.50002 0.461426L5.38844 5.38844L0.461426 7.50002L5.38844 9.61159L7.50002 14.5386L9.61159 9.61159L14.5386 7.50002L9.61159 5.38844L7.50002 0.461426Z"/><path d="M20.2 3.8L19 1L17.8 3.8L15 5L17.8 6.2L19 9L20.2 6.2L23 5L20.2 3.8Z"/><path d="M6.2 17.8L5 15L3.8 17.8L1 19L3.8 20.2L5 23L6.2 20.2L9 19L6.2 17.8Z"/>',
-  },
-  bell: {
-    viewBox: "0 0 24 24",
-    body: '<path d="m20,15v-6c0-4.411-3.589-8-8-8S4,4.589,4,9v6c0,1.103-.897,2-2,2v2h20v-2c-1.103,0-2-.897-2-2Z"/><path d="m8.538,21l.875,1.503c.537.924,1.528,1.497,2.587,1.497s2.05-.573,2.587-1.497l.875-1.503h-6.924Z"/>',
-  },
-  history: {
-    viewBox: "0 0 24 24",
-    body: '<path fill-rule="evenodd" clip-rule="evenodd" d="M13 6V11.5858L17.4142 16L16 17.4142L11 12.4142V6H13Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M5.64905 5.62305C7.27777 4.00092 9.52105 3 12 3C16.9706 3 21 7.02944 21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12V11H1V12C1 18.0751 5.92487 23 12 23C18.0751 23 23 18.0751 23 12C23 5.92487 18.0751 1 12 1C8.96073 1 6.20777 2.23391 4.21795 4.2257L4.20135 4.24231L2.08738 6.56708L3.56708 7.91262L5.64905 5.62305Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M4 1V6H9V8H2V1H4Z"/>',
-  },
-  pulse: {
-    viewBox: "0 0 24 24",
-    body: '<path d="M18.5527 12.6562L19.3818 11H23V13H20.6182L18.4473 17.3428L14.5293 8.52832L9.5293 20.5293L5.44629 11.3428L4.61816 13H1V11H3.38184L5.55273 6.65723L9.46973 15.4707L14.4707 3.4707L18.5527 12.6562Z"/>',
-  },
-  tree: {
-    viewBox: "0 0 24 24",
-    body: '<path fill-rule="evenodd" clip-rule="evenodd" d="M4 5H11V7H4V5Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M5 0V17H11V19H3V0H5Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M13 1H17.6L21 4.2381V11H13V1Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M13 13H17.6L21 16.2381V23H13V13Z"/>',
-  },
-  download: {
-    viewBox: "0 0 24 24",
-    body: '<path fill-rule="evenodd" clip-rule="evenodd" d="M13 2V10H11V2H13Z"/><path d="M11 10H4L2 21H22L20 10H13V14H15.5H16.5L12 18.9142L7.5 14H8.5H11V10Z"/>',
-  },
-  github: {
-    viewBox: "0 0 32 32",
-    body: '<path d="M16,2.345c7.735,0,14,6.265,14,14-.002,6.015-3.839,11.359-9.537,13.282-.7,.14-.963-.298-.963-.665,0-.473,.018-1.978,.018-3.85,0-1.312-.437-2.152-.945-2.59,3.115-.35,6.388-1.54,6.388-6.912,0-1.54-.543-2.783-1.435-3.762,.14-.35,.63-1.785-.14-3.71,0,0-1.173-.385-3.85,1.435-1.12-.315-2.31-.472-3.5-.472s-2.38,.157-3.5,.472c-2.677-1.802-3.85-1.435-3.85-1.435-.77,1.925-.28,3.36-.14,3.71-.892,.98-1.435,2.24-1.435,3.762,0,5.355,3.255,6.563,6.37,6.913-.403,.35-.77,.963-.893,1.872-.805,.368-2.818,.963-4.077-1.155-.263-.42-1.05-1.452-2.152-1.435-1.173,.018-.472,.665,.017,.927,.595,.332,1.277,1.575,1.435,1.978,.28,.787,1.19,2.293,4.707,1.645,0,1.173,.018,2.275,.018,2.607,0,.368-.263,.787-.963,.665-5.719-1.904-9.576-7.255-9.573-13.283,0-7.735,6.265-14,14-14Z"/>',
-  },
-  clock: o('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-  timeline: o('<path d="M3 6h9M7 12h13M5 18h8"/><circle cx="16" cy="6" r="1.4"/><circle cx="4" cy="12" r="1.4"/><circle cx="17" cy="18" r="1.4"/>'),
-  window: o('<rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M3 9h18M6.5 6.5h.01M9 6.5h.01"/>'),
-  menubar: o('<rect x="2.5" y="3.5" width="19" height="17" rx="3.5"/><path d="M2.5 8h19M16 5.8h2.5"/><rect x="6" y="11.5" width="12" height="5" rx="1.5"/>'),
-  keyboard: o('<rect x="2" y="5.5" width="20" height="13" rx="3.5"/><path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M7 14.5h10"/>'),
-  sliders: o('<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/>'),
-  shield: o('<path d="M12 3l8 3v6c0 4.6-3.3 7.9-8 9-4.7-1.1-8-4.4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'),
-  refresh: o('<path d="M20 11a8 8 0 1 0-2.4 5.7"/><path d="M20 4.5V11h-6.5"/>'),
-  play: o('<path d="M8 5.5v13l11-6.5z" stroke-linejoin="round"/>'),
-  stop: o('<rect x="6" y="6" width="12" height="12" rx="2.5"/>'),
-  power: o('<path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/>'),
-  pencil: o('<path d="M4 20h4L19.2 8.8a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
-  archive: o('<rect x="3" y="4" width="18" height="5" rx="1.8"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>'),
-  arrowUpRight: o('<path d="M7 17L17 7M8.5 7H17v8.5"/>'),
-  arrowRight: o('<path d="M4 12h16M14 6l6 6-6 6"/>'),
-  bolt: o('<path d="M13 2.5L4.5 13.5h6.5l-1 8 8.5-11H12z" stroke-linejoin="round"/>'),
-  cpu: o('<rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/>'),
-  layers: o('<rect x="3" y="3" width="12.5" height="12.5" rx="3.5"/><rect x="8.5" y="8.5" width="12.5" height="12.5" rx="3.5"/>'),
-  contrast: o('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>'),
-  sun: o('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>'),
-  lock: o('<rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
-  scroll: o('<path d="M6 3h8.5L19 7.5V21H6z" stroke-linejoin="round"/><path d="M14 3v5h5M9.5 13h6M9.5 17h4"/>'),
-  terminal: o('<path d="M4 6.5l6 5.5-6 5.5M12.5 18h7.5"/>'),
-  branch: o('<path d="M6 3.5v11"/><circle cx="6" cy="18" r="2.8"/><circle cx="18" cy="6.5" r="2.8"/><path d="M18 9.3c0 4-3 6-9 6.7"/>'),
-  server: o('<rect x="3" y="4" width="18" height="6.5" rx="2.2"/><rect x="3" y="13.5" width="18" height="6.5" rx="2.2"/><path d="M7 7.2h.01M7 16.8h.01"/>'),
-  list: o('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'),
-  book: o('<path d="M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>'),
-  tag: o('<path d="M3 12.2V4.5a1.5 1.5 0 0 1 1.5-1.5h7.7L21 11.8 12 21z" stroke-linejoin="round"/><path d="M7.5 7.5h.01"/>'),
-  alert: o('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.3h.01"/>'),
-  search: o('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/>'),
-  plug: o('<path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4"/>'),
-  upArrow: o('<path d="M12 20V5M6 11l6-6 6 6"/>'),
-  command: o('<path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9zM9 9h6M9 9v6M15 9V6.5A2.5 2.5 0 1 1 17.5 9zM15 9v6M15 15h2.5a2.5 2.5 0 1 1-2.5 2.5zM15 15H9M9 15H6.5A2.5 2.5 0 1 0 9 17.5z" stroke-linejoin="round"/>'),
-  sunrise: o('<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 6v3M4.6 10.6l1.8 1.8M19.4 10.6l-1.8 1.8"/>'),
-  check: o('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
-} satisfies Record<string, Def>;
-type IconName = keyof typeof icons;
+const github =
+  '<path fill="currentColor" d="M16,2.345c7.735,0,14,6.265,14,14-.002,6.015-3.839,11.359-9.537,13.282-.7,.14-.963-.298-.963-.665,0-.473,.018-1.978,.018-3.85,0-1.312-.437-2.152-.945-2.59,3.115-.35,6.388-1.54,6.388-6.912,0-1.54-.543-2.783-1.435-3.762,.14-.35,.63-1.785-.14-3.71,0,0-1.173-.385-3.85,1.435-1.12-.315-2.31-.472-3.5-.472s-2.38,.157-3.5,.472c-2.677-1.802-3.85-1.435-3.85-1.435-.77,1.925-.28,3.36-.14,3.71-.892,.98-1.435,2.24-1.435,3.762,0,5.355,3.255,6.563,6.37,6.913-.403,.35-.77,.963-.893,1.872-.805,.368-2.818,.963-4.077-1.155-.263-.42-1.05-1.452-2.152-1.435-1.173,.018-.472,.665,.017,.927,.595,.332,1.277,1.575,1.435,1.978,.28,.787,1.19,2.293,4.707,1.645,0,1.173,.018,2.275,.018,2.607,0,.368-.263,.787-.963,.665-5.719-1.904-9.576-7.255-9.573-13.283,0-7.735,6.265-14,14-14Z"/>';
 
 const { name, size = 20, label } = Astro.props;
-const icon: Def = icons[name];
+const isGithub = name === "github";
+const body = isGithub ? github : (outline[name] ?? "");
+if (!body) throw new Error(`Icon "${name}" is not in glyphs.ts`);
 ---
 
 <svg
   xmlns="http://www.w3.org/2000/svg"
   width={size}
   height={size}
-  viewBox={icon.viewBox}
-  fill={icon.stroke ? "none" : "currentColor"}
-  stroke={icon.stroke ? "currentColor" : undefined}
-  stroke-width={icon.stroke ? 1.7 : undefined}
-  stroke-linecap={icon.stroke ? "round" : undefined}
-  stroke-linejoin={icon.stroke ? "round" : undefined}
+  viewBox={isGithub ? "0 0 32 32" : "0 0 18 18"}
+  fill="none"
   role={label ? "img" : undefined}
   aria-label={label}
   aria-hidden={label ? undefined : "true"}
-  set:html={icon.body}
+  set:html={body}
 />
