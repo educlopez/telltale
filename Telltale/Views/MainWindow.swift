@@ -97,13 +97,20 @@ struct MainWindow: View {
     }
 
     private var newRoutineSheet: some View {
-            NewRoutineSheet(
-                takenLabels: store.takenLabels, logDirectory: store.logDirectory, agentsDirectory: store.plists.directory,
-                providerTitle: store.aiAvailable ? store.aiProviderTitle : nil,
-                describe: store.aiAvailable ? { [store] text in try await store.suggestRoutine(from: text) } : nil
-            ) { draft in
-                Task { await store.createRoutine(draft) }
-            }
+        NewRoutineSheet(
+            takenLabels: store.takenLabels, logDirectory: store.logDirectory, agentsDirectory: store.plists.directory,
+            providerTitle: store.aiAvailable ? store.aiProviderTitle : nil,
+            describe: describeRoutine
+        ) { draft in
+            Task { await store.createRoutine(draft) }
+        }
+    }
+
+    /// Typed on its own: an async throwing closure inside a ternary is too much for some compilers.
+    private var describeRoutine: ((String) async throws -> RoutineSuggestion)? {
+        guard store.aiAvailable else { return nil }
+        let store = store
+        return { text in try await store.suggestRoutine(from: text) }
     }
 
     private var sidebar: some View {
