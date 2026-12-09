@@ -48,6 +48,60 @@ nonisolated enum ScheduleDescription {
         return order.map { "\($0) at \(list(groups[$0] ?? []))" }.joined(separator: "; ")
     }
 
+    /// A crontab schedule in the same words as a launchd one: "Weekdays at 8:00 AM", "Every 15 minutes".
+    static func describe(_ cron: CronSchedule) -> String {
+        if cron.isReboot { return "At startup" }
+        let allDays = cron.days.count == 31 && cron.weekdays.count == 7
+        let allHours = cron.hours.count == 24
+        let monthSuffix = cron.months.count == 12 ? "" : " in " + list(cron.months.sorted().map { Calendar.current.monthSymbols[$0 - 1] })
+        let dayQualifier = allDays ? "" : ", " + dayPhrase(cron).lowercasedFirst
+
+        if cron.minutes.count == 60 && allHours { return "Every minute" + dayQualifier + monthSuffix }
+        if let step = step(cron.minutes, in: 60) {
+            if allHours { return "Every \(step) minutes" + dayQualifier + monthSuffix }
+            if let first = cron.hours.min(), let last = cron.hours.max(), cron.hours.count == last - first + 1 {
+                let window = "from \(time(CalendarSlot(minute: 0, hour: first))) to \(time(CalendarSlot(minute: 60 - step, hour: last)))"
+                return "Every \(step) minutes \(window)" + dayQualifier + monthSuffix
+            }
+        }
+        if cron.minutes.count == 1, let minute = cron.minutes.first {
+            let past = minute == 0 ? "" : " at minute \(minute)"
+            if allHours { return "Every hour" + past + dayQualifier + monthSuffix }
+            if let step = step(cron.hours, in: 24) { return "Every \(step) hours" + past + dayQualifier + monthSuffix }
+        }
+
+        // A few set times: reuse the launchd wording through calendar slots.
+        let times = cron.hours.sorted().flatMap { hour in cron.minutes.sorted().map { (hour, $0) } }
+        guard times.count <= 12 else { return "Custom schedule" + dayQualifier + monthSuffix }
+        let timeText = list(times.map { time(CalendarSlot(minute: $0.1, hour: $0.0)) })
+        if allDays { return "Every day at \(timeText)" + monthSuffix }
+        if cron.weekdaysRestricted && !cron.daysRestricted && cron.days.count == 31 {
+            return "\(days(cron.weekdays)) at \(timeText)" + monthSuffix
+        }
+        return "\(dayPhrase(cron)) at \(timeText)" + monthSuffix
+    }
+
+    /// The days a cron job runs on: "Weekdays", "Day 1 and 15 of the month", "Day 1 of the month or Mondays".
+    private static func dayPhrase(_ cron: CronSchedule) -> String {
+        let monthDays = cron.days.count == 31 ? nil : (cron.days.count == 1 ? "Day " : "Days ") + list(cron.days.sorted().map(String.init)) + " of the month"
+        let weekDays = cron.weekdays.count == 7 ? nil : days(cron.weekdays)
+        switch (monthDays, weekDays) {
+        case let (month?, week?): return cron.daysRestricted && cron.weekdaysRestricted ? "\(month) or \(week.lowercasedFirst)" : "\(month), \(week.lowercasedFirst)"
+        case let (month?, nil): return month
+        case let (nil, week?): return week
+        default: return "Every day"
+        }
+    }
+
+    /// The step of an evenly spaced set that starts at 0: {0, 15, 30, 45} gives 15.
+    private static func step(_ values: Set<Int>, in size: Int) -> Int? {
+        let sorted = values.sorted()
+        guard sorted.count > 1, sorted.first == 0 else { return nil }
+        let step = sorted[1]
+        guard size % step == 0, sorted == Array(stride(from: 0, to: size, by: step)) else { return nil }
+        return step
+    }
+
     static func days(_ days: Set<Int>) -> String {
         if days == [1, 2, 3, 4, 5] { return "Weekdays" }
         if days == [0, 6] { return "Weekends" }
@@ -83,6 +137,11 @@ nonisolated enum ScheduleDescription {
 
 nonisolated extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+    /// "Weekdays" becomes "weekdays" in the middle of a phrase; "Mondays" stays capitalized.
+    var lowercasedFirst: String {
+        let proper = ScheduleDescription.weekdayPlural.contains { hasPrefix($0) } || Calendar.current.monthSymbols.contains { hasPrefix($0) }
+        return proper ? self : prefix(1).lowercased() + dropFirst()
+    }
 }
 
 nonisolated extension Comparable {

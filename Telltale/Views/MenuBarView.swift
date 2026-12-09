@@ -10,7 +10,7 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if !store.myItems.isEmpty {
-                DayTimeline(items: store.myItems, compact: true)
+                DayTimeline(items: store.myItems, cron: store.cronJobs, compact: true)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 10)
             }
@@ -26,7 +26,7 @@ struct MenuBarView: View {
                             store.selection = item.id
                             open()
                         }
-                        .contextMenu { AgentContextMenu(store: store, item: item) }
+                        .contextMenu { AgentContextMenu(store: store, item: item, allowsDelete: false) }
                     }
                 }
                 .padding(.horizontal, 6)

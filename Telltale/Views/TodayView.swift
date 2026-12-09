@@ -13,7 +13,7 @@ struct TodayView: View {
                 header
                 stats
                 card("Today") {
-                    DayTimeline(items: mine)
+                    DayTimeline(items: mine, cron: store.cronJobs)
                         .padding(.top, 8)
                 }
                 HStack(alignment: .top, spacing: 20) {
@@ -49,15 +49,16 @@ struct TodayView: View {
         HStack(spacing: 14) {
             StatTile(value: mine.count, label: "Routines", symbol: "calendar", tint: .blue)
             StatTile(value: mine.filter { $0.health == .running }.count, label: "Running", symbol: "arrow.trianglehead.2.clockwise", tint: .teal)
-            StatTile(value: TimelineRun.today(for: mine).filter { $0.date >= .now }.count, label: "Runs Left Today", symbol: "sun.max.fill", tint: .orange)
+            StatTile(value: TimelineRun.today(for: mine, cron: store.cronJobs).filter { $0.date >= .now }.count, label: "Runs Left Today", symbol: "sun.max.fill", tint: .orange)
             StatTile(value: attention.count, label: "Need Attention", symbol: "exclamationmark.triangle.fill", tint: attention.isEmpty ? .green : .red)
         }
     }
 
     @ViewBuilder
     private var upNext: some View {
-        let next = mine
-            .compactMap { item in item.nextRun.map { (item, $0) } }
+        let routines = mine.compactMap { item in item.nextRun.map { (TimelineLane(source: .routine(item)), $0) } }
+        let cron = store.cronJobs.compactMap { job in job.schedule.nextRuns(count: 1).first.map { (TimelineLane(source: .cron(job)), $0) } }
+        let next = (routines + cron)
             .sorted { $0.1 < $1.1 }
             .prefix(5)
         if next.isEmpty {
@@ -65,11 +66,11 @@ struct TodayView: View {
                 .foregroundStyle(.secondary)
         } else {
             VStack(spacing: 0) {
-                ForEach(Array(next), id: \.0.id) { item, date in
-                    Button { select(item) } label: {
+                ForEach(Array(next), id: \.0.id) { lane, date in
+                    Button { withAnimation(.smooth) { store.selection = lane.id } } label: {
                         HStack(spacing: 10) {
-                            AgentIcon(definition: item.definition, size: 26)
-                            Text(item.definition.displayName).lineLimit(1)
+                            LaneIcon(lane: lane, size: 26)
+                            Text(lane.name).lineLimit(1)
                             Spacer()
                             TimelineView(.everyMinute) { _ in
                                 Text(date.formatted(.relative(presentation: .named)))
@@ -82,7 +83,7 @@ struct TodayView: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    if item.id != next.last?.0.id { Divider() }
+                    if lane.id != next.last?.0.id { Divider() }
                 }
             }
         }

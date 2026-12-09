@@ -10,9 +10,17 @@ struct MainWindow: View {
         } detail: {
             if store.isTodaySelected {
                 TodayView(store: store)
+            } else if store.selection == AgentStore.loginItemsID {
+                LoginItemsView(store: store)
             } else if let item = store.selectedItem {
                 AgentDetailView(store: store, item: item)
                     .id(item.id)
+            } else if let job = store.selectedCronJob {
+                CronDetailView(job: job)
+                    .id(job.id)
+            } else if let routine = store.selectedSystemRoutine {
+                SystemRoutineView(routine: routine)
+                    .id(routine.id)
             } else {
                 ContentUnavailableView("No Routine Selected", systemImage: "sun.horizon", description: Text("Choose a routine in the sidebar."))
             }
@@ -21,6 +29,21 @@ struct MainWindow: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(store.errorMessage ?? "")
+        }
+        .confirmationDialog(
+            "Delete “\(store.pendingDeletion?.definition.displayName ?? "")”?",
+            isPresented: Binding(get: { store.pendingDeletion != nil }, set: { if !$0 { store.pendingDeletion = nil } }),
+            presenting: store.pendingDeletion
+        ) { item in
+            Button("Move to Trash", role: .destructive) { Task { await store.deleteRoutine(item) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Telltale stops the routine and moves its plist to the Trash. The script it runs and its logs stay where they are.")
+        }
+        .sheet(isPresented: $store.isCreatingRoutine) {
+            NewRoutineSheet(takenLabels: store.takenLabels, logDirectory: store.logDirectory, agentsDirectory: store.plists.directory) { draft in
+                Task { await store.createRoutine(draft) }
+            }
         }
         .frame(minWidth: 860, minHeight: 560)
     }
@@ -42,17 +65,61 @@ struct MainWindow: View {
                     }
                 }
             }
+            let cron = store.cronJobs(matching: query)
+            if !cron.isEmpty {
+                Section("Cron") {
+                    ForEach(cron) { job in
+                        CronRow(job: job).tag(job.id)
+                    }
+                }
+            }
+            if query.isEmpty {
+                Section("Login Items") {
+                    HStack(spacing: 10) {
+                        GlyphTile(symbol: "person.badge.clock.fill", tint: .gray, size: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Login & Background")
+                            Text("Apps that open at login")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 3)
+                    .tag(AgentStore.loginItemsID)
+                }
+            }
+            let system = store.systemRoutines(matching: query)
+            if !system.isEmpty {
+                Section("System") {
+                    ForEach(system) { routine in
+                        SystemRoutineRow(routine: routine)
+                            .tag(routine.id)
+                            .contextMenu {
+                                Button("Show Plist in Finder", systemImage: "folder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([routine.definition.plistURL])
+                                }
+                            }
+                    }
+                }
+            }
         }
         .searchable(text: $query, placement: .sidebar, prompt: "Search")
         .overlay {
             if store.items.isEmpty && store.lastRefresh != nil {
                 ContentUnavailableView("No Routines", systemImage: "sun.horizon", description: Text("Nothing in ~/Library/LaunchAgents yet."))
-            } else if !query.isEmpty && store.groups(matching: query).isEmpty {
+            } else if !query.isEmpty && store.groups(matching: query).isEmpty && store.cronJobs(matching: query).isEmpty && store.systemRoutines(matching: query).isEmpty {
                 ContentUnavailableView.search(text: query)
             }
         }
-        .safeAreaInset(edge: .bottom) { sidebarFooter }
+        // A bar, not an inset, so the list fades under it as it scrolls.
+        .safeAreaBar(edge: .bottom) { sidebarFooter }
         .toolbar {
+            ToolbarItem {
+                Button { store.isCreatingRoutine = true } label: {
+                    Label("New Routine…", systemImage: "plus")
+                }
+                .help("Create a routine that runs a script, an app or a command")
+            }
             ToolbarItem {
                 Button {
                     Task { await store.refresh() }
@@ -91,6 +158,8 @@ struct MainWindow: View {
 struct AgentContextMenu: View {
     let store: AgentStore
     let item: AgentItem
+    /// The confirmation lives in the main window, so the menu bar leaves Delete out.
+    var allowsDelete = true
 
     var body: some View {
         if item.status.isRunning {
@@ -109,6 +178,13 @@ struct AgentContextMenu: View {
         Button("Copy Label", systemImage: "doc.on.doc") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(item.definition.label, forType: .string)
+        }
+        if allowsDelete && store.canDelete(item) {
+            Divider()
+            Button("Delete Routine…", systemImage: "trash", role: .destructive) {
+                store.selection = item.id
+                store.pendingDeletion = item
+            }
         }
     }
 }

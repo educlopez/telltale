@@ -51,6 +51,10 @@ private struct GeneralSettings: View {
                         if enabled { Task { await store.requestNotificationPermission() } }
                     }
                 Toggle("Show routines installed by apps", isOn: $store.showThirdParty)
+                Toggle(isOn: $store.showSystem) {
+                    Text("Show system routines")
+                    Text("Agents and daemons in /Library, shown read-only.")
+                }
             }
             Section {
                 Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)

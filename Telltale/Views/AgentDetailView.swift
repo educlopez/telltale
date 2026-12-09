@@ -19,12 +19,24 @@ struct AgentDetailView: View {
                 brokenSection(reason)
             }
             statusSection
+            HistorySection(records: store.history(for: item))
             scheduleSection
             programSection
             Section {
                 LogPane(item: item)
             } header: {
                 Text("Log")
+            }
+            if store.canDelete(item) {
+                Section {
+                    HStack {
+                        Text("Stops the routine and moves its plist to the Trash.")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Delete Routine…", role: .destructive) { store.pendingDeletion = item }
+                            .disabled(isBusy)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -208,7 +220,7 @@ struct AgentDetailView: View {
 }
 
 /// A path with a button that reveals it in Finder, truncated in the middle like Finder does.
-private struct PathRow: View {
+struct PathRow: View {
     let title: String
     let path: String
 

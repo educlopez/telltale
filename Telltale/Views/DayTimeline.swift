@@ -1,25 +1,85 @@
 import SwiftUI
 
-/// One routine run on today's timeline.
-struct TimelineRun: Identifiable, Hashable {
-    let id: String
-    let item: AgentItem
-    let date: Date
-
-    static func today(for items: [AgentItem], now: Date = .now) -> [TimelineRun] {
-        items.flatMap { runs(for: $0, now: now) }.sorted { $0.date < $1.date }
+/// One lane on today's timeline: a launchd routine or a cron job.
+struct TimelineLane: Identifiable {
+    enum Source {
+        case routine(AgentItem)
+        case cron(CronJob)
     }
 
-    static func runs(for item: AgentItem, now: Date = .now) -> [TimelineRun] {
-        guard item.health != .off else { return [] }
-        let day = Calendar.current.dateInterval(of: .day, for: now) ?? DateInterval(start: now, duration: 86400)
-        return item.definition.triggers.occurrences(in: day, limit: 288).map {
-            TimelineRun(id: "\(item.id)@\($0.timeIntervalSince1970)", item: item, date: $0)
+    let source: Source
+
+    var id: String {
+        switch source {
+        case .routine(let item): item.id
+        case .cron(let job): job.id
         }
+    }
+
+    var name: String {
+        switch source {
+        case .routine(let item): item.definition.displayName
+        case .cron(let job): job.displayName
+        }
+    }
+
+    var tint: Color {
+        switch source {
+        case .routine(let item): item.definition.tint
+        case .cron(let job): job.glyph.hue.color
+        }
+    }
+
+    /// Lanes for routines that are on and scheduled, then cron jobs with a time.
+    static func lanes(items: [AgentItem], cron: [CronJob] = []) -> [TimelineLane] {
+        items.filter { $0.health != .off && $0.definition.triggers.isScheduled }.map { TimelineLane(source: .routine($0)) }
+            + cron.filter { !$0.schedule.isReboot }.map { TimelineLane(source: .cron($0)) }
+    }
+
+    func runs(now: Date = .now) -> [TimelineRun] {
+        let day = Calendar.current.dateInterval(of: .day, for: now) ?? DateInterval(start: now, duration: 86400)
+        let dates: [Date]
+        switch source {
+        case .routine(let item):
+            dates = item.health == .off ? [] : item.definition.triggers.occurrences(in: day, limit: 288)
+        case .cron(let job):
+            dates = job.schedule.occurrences(in: day, limit: 288)
+        }
+        return dates.map { TimelineRun(id: "\(id)@\($0.timeIntervalSince1970)", laneID: id, name: name, tint: tint, date: $0) }
+    }
+}
+
+/// One run on today's timeline.
+struct TimelineRun: Identifiable, Hashable {
+    let id: String
+    let laneID: String
+    let name: String
+    let tint: Color
+    let date: Date
+
+    static func today(for lanes: [TimelineLane], now: Date = .now) -> [TimelineRun] {
+        lanes.flatMap { $0.runs(now: now) }.sorted { $0.date < $1.date }
+    }
+
+    static func today(for items: [AgentItem], cron: [CronJob] = [], now: Date = .now) -> [TimelineRun] {
+        today(for: TimelineLane.lanes(items: items, cron: cron), now: now)
     }
 
     static func == (lhs: TimelineRun, rhs: TimelineRun) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// The lane's icon: the routine's own, or the cron job's tile.
+struct LaneIcon: View {
+    let lane: TimelineLane
+    let size: CGFloat
+
+    var body: some View {
+        switch lane.source {
+        case .routine(let item): AgentIcon(definition: item.definition, size: size)
+        case .cron(let job): CronIcon(job: job, size: size)
+        }
+    }
 }
 
 /// Position on a 24-hour track, shared by every lane so they line up.
@@ -32,11 +92,10 @@ private func timelineX(of date: Date, in width: CGFloat) -> CGFloat {
 /// and a sun that moves along the "now" line the way a telltale's shadow does.
 struct DayTimeline: View {
     let items: [AgentItem]
+    var cron: [CronJob] = []
     var compact = false
 
-    private var lanes: [AgentItem] {
-        items.filter { $0.health != .off && $0.definition.triggers.isScheduled }
-    }
+    private var lanes: [TimelineLane] { TimelineLane.lanes(items: items, cron: cron) }
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -50,16 +109,16 @@ struct DayTimeline: View {
 
     private func full(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(lanes) { item in
+            ForEach(lanes) { lane in
                 HStack(spacing: 12) {
                     HStack(spacing: 8) {
-                        AgentIcon(definition: item.definition, size: 18)
-                        Text(item.definition.displayName)
+                        LaneIcon(lane: lane, size: 18)
+                        Text(lane.name)
                             .font(.callout)
                             .lineLimit(1)
                     }
                     .frame(width: 170, alignment: .leading)
-                    Lane(item: item, now: now)
+                    Lane(lane: lane, now: now)
                         .frame(height: 28)
                 }
             }
@@ -92,16 +151,16 @@ struct DayTimeline: View {
     private func summary(now: Date) -> String {
         let upcoming = TimelineRun.today(for: lanes, now: now).filter { $0.date >= now }
         guard let next = upcoming.first else { return "No more runs today" }
-        return "\(upcoming.count) more runs today. Next: \(next.item.definition.displayName) at \(next.date.formatted(date: .omitted, time: .shortened))"
+        return "\(upcoming.count) more runs today. Next: \(next.name) at \(next.date.formatted(date: .omitted, time: .shortened))"
     }
 }
 
 private struct Lane: View {
-    let item: AgentItem
+    let lane: TimelineLane
     let now: Date
     @State private var hovered: Date?
 
-    private var runs: [TimelineRun] { TimelineRun.runs(for: item, now: now) }
+    private var runs: [TimelineRun] { lane.runs(now: now) }
     private var isDense: Bool { runs.count > 24 }
 
     var body: some View {
@@ -120,20 +179,20 @@ private struct Lane: View {
                             let x = timelineX(of: run.date, in: size.width)
                             let rect = CGRect(x: x - 0.75, y: size.height / 2 - 6, width: 1.5, height: 12)
                             context.fill(Path(roundedRect: rect, cornerRadius: 0.75),
-                                         with: .color(item.definition.tint.opacity(run.date < now ? 0.3 : 0.8)))
+                                         with: .color(lane.tint.opacity(run.date < now ? 0.3 : 0.8)))
                         }
                     }
                 } else {
                     ForEach(runs) { run in
                         let past = run.date < now
                         Circle()
-                            .fill(item.definition.tint.opacity(past ? 0.4 : 1))
+                            .fill(lane.tint.opacity(past ? 0.4 : 1))
                             .overlay { Circle().strokeBorder(.background, lineWidth: 2) }
                             .frame(width: hovered == run.date ? 14 : 11, height: hovered == run.date ? 14 : 11)
-                            .shadow(color: past ? .clear : item.definition.tint.opacity(0.4), radius: 3)
+                            .shadow(color: past ? .clear : lane.tint.opacity(0.4), radius: 3)
                             .position(x: timelineX(of: run.date, in: width), y: mid)
                             .onHover { hovered = $0 ? run.date : (hovered == run.date ? nil : hovered) }
-                            .help("\(item.definition.displayName), \(run.date.formatted(date: .omitted, time: .shortened))")
+                            .help("\(lane.name), \(run.date.formatted(date: .omitted, time: .shortened))")
                     }
                 }
             }
@@ -161,11 +220,11 @@ private struct HourAxis: View {
 
 /// The single-track version for the menu bar: set times only, so it never gets crowded.
 private struct CompactTrack: View {
-    let items: [AgentItem]
+    let items: [TimelineLane]
     let now: Date
 
     var body: some View {
-        let runs = TimelineRun.today(for: items.filter { TimelineRun.runs(for: $0, now: now).count <= 24 }, now: now)
+        let runs = TimelineRun.today(for: items.filter { $0.runs(now: now).count <= 24 }, now: now)
         VStack(spacing: 4) {
             GeometryReader { proxy in
                 let width = proxy.size.width
@@ -176,7 +235,7 @@ private struct CompactTrack: View {
                         .frame(width: max(4, timelineX(of: now, in: width)), height: 4)
                     ForEach(runs) { run in
                         Circle()
-                            .fill(run.item.definition.tint.opacity(run.date < now ? 0.4 : 1))
+                            .fill(run.tint.opacity(run.date < now ? 0.4 : 1))
                             .overlay { Circle().strokeBorder(.background, lineWidth: 1) }
                             .frame(width: 7, height: 7)
                             .position(x: timelineX(of: run.date, in: width), y: proxy.size.height / 2)

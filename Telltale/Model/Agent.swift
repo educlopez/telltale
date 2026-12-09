@@ -57,10 +57,14 @@ nonisolated struct AgentDefinition: Identifiable, Equatable, Sendable {
 
     /// The file that does the real work: the script passed to a shell, or the program itself.
     var target: String {
-        let shells = ["/bin/bash", "/bin/zsh", "/bin/sh", "/usr/bin/env"]
+        let shells = ["/bin/bash", "/bin/zsh", "/bin/sh", "/usr/bin/env", "/usr/bin/open"]
         guard shells.contains(program) else { return program }
         let rest = arguments.dropFirst().filter { !$0.hasPrefix("-") }
-        return rest.last.map { $0.split(separator: " ").first.map(String.init) ?? $0 } ?? program
+        // A whole argument that is a file wins, so a path with spaces stays in one piece;
+        // otherwise it is a `-c` command line and the first word is what runs.
+        return rest.last.map { argument in
+            FileManager.default.fileExists(atPath: argument) ? argument : argument.split(separator: " ").first.map(String.init) ?? argument
+        } ?? program
     }
 
     var targetName: String { (target as NSString).lastPathComponent }
