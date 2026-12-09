@@ -39,6 +39,7 @@ struct CronRow: View {
 /// A crontab line, read-only: what it runs, when, and the next runs.
 struct CronDetailView: View {
     let job: CronJob
+    var store: AgentStore?
 
     var body: some View {
         Form {
@@ -95,6 +96,13 @@ struct CronDetailView: View {
         .formStyle(.grouped)
         .navigationTitle(job.displayName)
         .navigationSubtitle(ScheduleDescription.describe(job.schedule))
+        .toolbar {
+            if let store, store.aiAvailable {
+                ToolbarItem {
+                    ExplainButton(store: store) { store.explain(job) }
+                }
+            }
+        }
     }
 }
 
@@ -147,6 +155,7 @@ struct SystemRoutineRow: View {
 /// An agent or daemon from /Library, read-only.
 struct SystemRoutineView: View {
     let routine: SystemRoutine
+    var store: AgentStore?
     private var definition: AgentDefinition { routine.definition }
 
     var body: some View {
@@ -221,6 +230,13 @@ struct SystemRoutineView: View {
         .formStyle(.grouped)
         .navigationTitle(definition.displayName)
         .navigationSubtitle(routine.kind == .agent ? "System Agent" : "System Daemon")
+        .toolbar {
+            if let store, store.aiAvailable {
+                ToolbarItem {
+                    ExplainButton(store: store) { store.explain(routine) }
+                }
+            }
+        }
     }
 }
 

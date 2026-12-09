@@ -39,6 +39,24 @@ struct SnapshotTests {
         try render(empty, size: CGSize(width: 560, height: 720), name: "new-routine-empty")
     }
 
+    @Test func aiSheets() throws {
+        let store = AgentStore(isDemo: true)
+        let text = AIRequest(kind: .diagnose, subject: "Sync Notes", provider: "Claude Code", state: .text(DemoData.aiReply(.diagnose)))
+        try render(AIResultSheet(store: store, request: text).background(.background), size: CGSize(width: 560, height: 500), name: "ai-diagnose")
+        let running = AIRequest(kind: .explain, subject: "Download Invoices", provider: "Claude Code")
+        try render(AIResultSheet(store: store, request: running).background(.background), size: CGSize(width: 560, height: 500), name: "ai-running")
+        let suggestions = AIRequest(kind: .cleanUp, subject: nil, provider: "Codex", state: .suggestions([
+            CleanupSuggestion(entryID: "routine:com.example.sync-notes", name: "Sync Notes", title: "Turn off this routine",
+                              reason: "It has failed on every run this week.", selection: "com.example.sync-notes"),
+            CleanupSuggestion(entryID: "worktree:~/Developer/shop-wt", name: "shop-wt", title: "Remove this worktree",
+                              reason: "Its branch was merged two weeks ago.", selection: SectionID.worktrees),
+        ]))
+        try render(AIResultSheet(store: store, request: suggestions).background(.background), size: CGSize(width: 560, height: 500), name: "ai-clean-up")
+        let sheet = NewRoutineSheet(takenLabels: [], logDirectory: URL(fileURLWithPath: "/tmp"), agentsDirectory: URL(fileURLWithPath: "/tmp"),
+                                    providerTitle: "Claude Code", describe: { _ in throw AIError.cancelled }) { _ in }
+        try render(sheet, size: CGSize(width: 560, height: 720), name: "new-routine-describe")
+    }
+
     @Test func historySection() throws {
         let records = DemoData.history["com.example.download-invoices"] ?? []
         let form = Form { HistorySection(records: records) }.formStyle(.grouped)

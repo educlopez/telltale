@@ -19,6 +19,9 @@ struct AgentDetailView: View {
                 brokenSection(reason)
             }
             statusSection
+            if store.aiAvailable && item.health.needsAttention {
+                diagnoseSection
+            }
             HistorySection(records: store.history(for: item))
             scheduleSection
             programSection
@@ -96,6 +99,18 @@ struct AgentDetailView: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
                     .symbolEffect(.bounce, options: .nonRepeating)
+            }
+        }
+    }
+
+    private var diagnoseSection: some View {
+        Section {
+            HStack {
+                Text("Ask \(store.aiProviderTitle) for the likely cause and a fix. It sends the plist, the exit code and the last \(AIPrompt.logLines) log lines, with secrets hidden.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Diagnose…") { store.diagnose(item) }
+                    .disabled(store.aiRequest?.state == .running)
             }
         }
     }
@@ -205,6 +220,11 @@ struct AgentDetailView: View {
             .disabled(!isEditable || isBusy)
             .keyboardShortcut("e")
             .help("Change when this routine runs")
+        }
+        if store.aiAvailable {
+            ToolbarItem {
+                ExplainButton(store: store) { store.explain(item) }
+            }
         }
         ToolbarItem {
             Toggle(isOn: Binding(

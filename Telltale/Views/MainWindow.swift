@@ -43,10 +43,10 @@ struct MainWindow: View {
                 AgentDetailView(store: store, item: item)
                     .id(item.id)
             } else if let job = store.selectedCronJob {
-                CronDetailView(job: job)
+                CronDetailView(job: job, store: store)
                     .id(job.id)
             } else if let routine = store.selectedSystemRoutine {
-                SystemRoutineView(routine: routine)
+                SystemRoutineView(routine: routine, store: store)
                     .id(routine.id)
             } else {
                 ContentUnavailableView("No Routine Selected", systemImage: "sun.horizon", description: Text("Choose a routine in the sidebar."))
@@ -68,8 +68,17 @@ struct MainWindow: View {
             Text("Telltale stops the routine and moves its plist to the Trash. The script it runs and its logs stay where they are.")
         }
         .sheet(isPresented: $store.isCreatingRoutine) {
-            NewRoutineSheet(takenLabels: store.takenLabels, logDirectory: store.logDirectory, agentsDirectory: store.plists.directory) { draft in
+            NewRoutineSheet(
+                takenLabels: store.takenLabels, logDirectory: store.logDirectory, agentsDirectory: store.plists.directory,
+                providerTitle: store.aiAvailable ? store.aiProviderTitle : nil,
+                describe: store.aiAvailable ? { [store] text in try await store.suggestRoutine(from: text) } : nil
+            ) { draft in
                 Task { await store.createRoutine(draft) }
+            }
+        }
+        .sheet(isPresented: Binding(get: { store.aiRequest != nil }, set: { if !$0 { store.dismissAIRequest() } })) {
+            if let request = store.aiRequest {
+                AIResultSheet(store: store, request: request)
             }
         }
         .frame(minWidth: 860, minHeight: 560)
