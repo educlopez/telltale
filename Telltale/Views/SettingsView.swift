@@ -13,6 +13,9 @@ struct SettingsView: View {
             Tab("Agents", systemImage: "cpu") {
                 AgentsSettings(store: store)
             }
+            Tab("AI", systemImage: "sparkles") {
+                AISettings(store: store)
+            }
             Tab("About", systemImage: "info.circle") {
                 AboutSettings()
             }
@@ -156,6 +159,80 @@ private struct AgentsSettings: View {
         guard panel.runModal() == .OK, let url = panel.url, !store.codeFolders.contains(url.path) else { return }
         store.codeFolders.append(url.path)
         Task { await store.refreshWorktrees() }
+    }
+}
+
+/// AI through a coding-agent CLI the user already has. Off until turned on.
+private struct AISettings: View {
+    @Bindable var store: AgentStore
+
+    private var detected: [DetectedCLI] { store.aiCLIs ?? [] }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $store.aiEnabled) {
+                    Text("Use AI through a command-line tool")
+                    Text("Explain routines, diagnose failures, draft new routines and suggest what to clean up.")
+                }
+                .disabled(detected.isEmpty && !store.aiEnabled)
+                Picker("Provider", selection: $store.aiProvider) {
+                    if store.aiProvider == nil {
+                        Text("None").tag(AIProvider?.none)
+                    }
+                    ForEach(detected) { cli in
+                        Text(cli.displayName).tag(Optional(cli.provider))
+                    }
+                }
+                .disabled(!store.aiEnabled || detected.isEmpty)
+            } footer: {
+                Text(privacyNote)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Section {
+                ForEach(AIProvider.allCases) { provider in
+                    LabeledContent(provider.title) {
+                        if let cli = detected.first(where: { $0.provider == provider }) {
+                            Text(cli.version.map { "\($0) · \(WorktreeFormat.path(cli.path))" } ?? WorktreeFormat.path(cli.path))
+                                .font(.callout.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(cli.path)
+                        } else if store.aiCLIs == nil {
+                            Text("Not checked").foregroundStyle(.secondary)
+                        } else {
+                            Label("Not found", systemImage: "minus.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                HStack {
+                    if store.isDetectingAI {
+                        ProgressView().controlSize(.small)
+                        Text("Looking…").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Check Again") { Task { await store.detectAI() } }
+                        .disabled(store.isDetectingAI)
+                }
+            } header: {
+                Text("Command-Line Tools")
+            } footer: {
+                Text("Telltale has no model of its own. It runs a tool you installed, in an empty folder, with its tools and your settings for it turned off.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+        .task { if store.aiCLIs == nil { await store.detectAI() } }
+    }
+
+    private var privacyNote: String {
+        let provider = store.aiProvider
+        let tool = provider?.title ?? "the tool you pick"
+        let company = provider.map { " (\($0.company))" } ?? ""
+        return "Nothing is sent until you ask. Explain and Diagnose send the routine’s plist, its last \(AIPrompt.logLines) log lines and its exit code to \(tool), which sends them to its provider\(company). Values that look like secrets are hidden first. The AI never changes anything: you review every answer."
     }
 }
 

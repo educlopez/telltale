@@ -19,9 +19,18 @@ struct MainWindow: View {
     }
 
     private var content: some View {
-        NavigationSplitView {
-            sidebar
-        } detail: {
+        presentations(
+            NavigationSplitView {
+                sidebar
+            } detail: {
+                detail
+            }
+        )
+        .frame(minWidth: 860, minHeight: 560)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
             if store.isTodaySelected {
                 TodayView(store: store)
             } else if store.selection == AgentStore.runningNowID {
@@ -43,15 +52,33 @@ struct MainWindow: View {
                 AgentDetailView(store: store, item: item)
                     .id(item.id)
             } else if let job = store.selectedCronJob {
-                CronDetailView(job: job)
+                CronDetailView(job: job, store: store)
                     .id(job.id)
             } else if let routine = store.selectedSystemRoutine {
-                SystemRoutineView(routine: routine)
+                SystemRoutineView(routine: routine, store: store)
                     .id(routine.id)
             } else {
                 ContentUnavailableView("No Routine Selected", systemImage: "sun.horizon", description: Text("Choose a routine in the sidebar."))
             }
-        }
+    }
+
+    /// Alerts, dialogs and sheets, split from `content` so the type checker handles them in parts.
+    private func presentations(_ base: some View) -> some View {
+        dialogs(base)
+            .sheet(isPresented: $store.isCreatingRoutine) { newRoutineSheet }
+            .sheet(isPresented: aiSheetShown) {
+                if let request = store.aiRequest {
+                    AIResultSheet(store: store, request: request)
+                }
+            }
+    }
+
+    private var aiSheetShown: Binding<Bool> {
+        Binding(get: { store.aiRequest != nil }, set: { if !$0 { store.dismissAIRequest() } })
+    }
+
+    private func dialogs(_ base: some View) -> some View {
+        base
         .alert("Couldn’t Complete the Action", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -67,12 +94,23 @@ struct MainWindow: View {
         } message: { _ in
             Text("Telltale stops the routine and moves its plist to the Trash. The script it runs and its logs stay where they are.")
         }
-        .sheet(isPresented: $store.isCreatingRoutine) {
-            NewRoutineSheet(takenLabels: store.takenLabels, logDirectory: store.logDirectory, agentsDirectory: store.plists.directory) { draft in
-                Task { await store.createRoutine(draft) }
-            }
+    }
+
+    private var newRoutineSheet: some View {
+        NewRoutineSheet(
+            takenLabels: store.takenLabels, logDirectory: store.logDirectory, agentsDirectory: store.plists.directory,
+            providerTitle: store.aiAvailable ? store.aiProviderTitle : nil,
+            describe: describeRoutine
+        ) { draft in
+            Task { await store.createRoutine(draft) }
         }
-        .frame(minWidth: 860, minHeight: 560)
+    }
+
+    /// Typed on its own: an async throwing closure inside a ternary is too much for some compilers.
+    private var describeRoutine: ((String) async throws -> RoutineSuggestion)? {
+        guard store.aiAvailable else { return nil }
+        let store = store
+        return { text in try await store.suggestRoutine(from: text) }
     }
 
     private var sidebar: some View {

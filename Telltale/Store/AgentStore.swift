@@ -57,7 +57,13 @@ final class AgentStore {
     private(set) var activity: [ActivityEvent] = []
     /// Set when the activity log could not be written; cleared by the next write that works.
     private(set) var activityError: String?
+    /// Coding-agent CLIs found on this Mac. Nil until Telltale looks, which it does only when AI is used.
+    var aiCLIs: [DetectedCLI]?
+    var isDetectingAI = false
+    /// The Explain, Diagnose or Clean Up request the AI sheet shows.
+    var aiRequest: AIRequest?
 
+    @ObservationIgnored var aiTask: Task<Void, Never>?
     @ObservationIgnored private let launchctl = LaunchctlService()
     @ObservationIgnored let plists: PlistStore
     @ObservationIgnored private let historyStore: HistoryStore

@@ -57,6 +57,17 @@ struct ActivityView: View {
         .formStyle(.grouped)
         .navigationTitle("Activity")
         .navigationSubtitle(headline)
+        .toolbar {
+            if store.aiAvailable {
+                ToolbarItem {
+                    Button { store.cleanUp() } label: {
+                        Label("Clean Up…", systemImage: "sparkles")
+                    }
+                    .disabled(store.aiRequest?.state == .running)
+                    .help("Ask \(store.aiProviderTitle) which routines and worktrees are worth a look")
+                }
+            }
+        }
     }
 
     private var headline: String {
