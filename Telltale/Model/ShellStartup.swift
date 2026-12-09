@@ -73,13 +73,14 @@ nonisolated enum ShellStartup {
         } else {
             return nil
         }
-        let text = redactAllValues ? redactAll(line) : Redaction.redactCommand(line)
+        let text = redactAllValues ? Redaction.redactCommand(redactAll(line)) : Redaction.redactCommand(line)
         return ShellLine(number: number, kind: kind, text: text, tool: attribute(line))
     }
 
     /// In a file that holds secrets (its name says so), every assigned value is hidden.
     static func redactAll(_ line: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: #"([A-Za-z_][A-Za-z0-9_]*)=(\S+)"#) else { return line }
+        // The whole value, quoted strings with spaces and escaped quotes included.
+        guard let regex = try? NSRegularExpression(pattern: #"([A-Za-z_][A-Za-z0-9_]*)="# + Redaction.valuePattern) else { return line }
         let ns = line as NSString
         return regex.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: ns.length), withTemplate: "$1=\(Redaction.mask)")
     }
