@@ -26,7 +26,8 @@ Your Mac runs scheduled jobs through launchd: backups, syncs, scripts you set up
 - **Cron jobs.** The jobs in your crontab, with their schedule in words and their next runs. Read-only.
 - **Login items.** The apps that open at login and the items allowed in the background, the same list System Settings shows. Read-only, and only read when you ask.
 - **System routines.** Agents and daemons in `/Library`, read-only, behind a setting.
-- **Menu bar.** Today's timeline and your routines at a glance, with a warning when one needs attention, and a notification when one fails.
+- **Running Now.** The dev servers, headless browsers and long jobs that you and your coding agents started and forgot: the port, the kind of server (Vite, Next.js, Python `http.server`, Rails, Postgres, Docker…), the project folder, how long it has been up, its CPU, and who started it (Claude Code, Codex, Cursor, Gemini CLI, Grok, a terminal or a routine). What a session left behind comes first, marked “Left behind”: a server or job whose terminal or agent has exited, or a stuck `rg … | head` whose shell is gone. Processes that share a project folder show as one row you can expand and stop together. Telemetry flushers, MCP servers, language servers and tool daemons go under a collapsed Other Processes group, and Hide remembers anything else you don’t want to see. Stop sends SIGTERM and offers Force Stop if it is still there after 5 seconds. The sidebar badge counts only what was left behind and headless browsers worth a look. A headless browser left up for half an hour, or one that keeps the display awake, puts a warning on the menu bar icon.
+- **Menu bar.** Today's timeline and your routines at a glance, with a warning when one needs attention, and a notification when one fails. A “Running now” line counts servers, headless browsers and long jobs.
 
 <p align="center">
   <img src="docs/images/menu-bar.png" width="320" alt="The menu bar panel listing routines, one failed, with their next run times">
@@ -71,6 +72,12 @@ The script builds a Release copy, installs it in `~/Applications` and opens it.
 - Run history: each poll compares a routine's run count, last exit status and running state with the previous poll and records a run when one changed. launchd also writes "exited due to exit(N), ran for N ms" to the unified log for every job in your session, readable without administrator rights, so Telltale reads `log show` every 15 minutes to fill in exact times and runs that happened while it was closed. The log rotates within hours to a few days, so older gaps stay gaps. History lives in `~/Library/Application Support/Telltale/History/`, one JSON file per routine, up to 200 runs each.
 - Cron jobs come from `crontab -l`. Telltale understands five-field lines (ranges, steps, lists, `mon-fri` style names, and cron's rule that a day matches either day field when both are set) and `@reboot`, `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly`.
 - Login items come from `sfltool dumpbtm`, the list System Settings shows. macOS asks for your administrator password before sharing it, so Telltale reads it only when you click Show Login Items.
+- Running Now runs one `ps -A` and one `lsof -nP -iTCP -sTCP:LISTEN -Fpcn` per refresh, every 30 seconds, or every 10 while the section is open. Working folders, executables and start times come from the kernel through libproc, with no extra process. `pmset -g assertions` runs only when a headless browser is up, to see which one keeps the display awake. “Who started it” is the first ancestor Telltale recognizes: an agent CLI, a terminal app, or one of your routines by its pid. When walking up reaches launchd without meeting any of those, or an app, the session that started the process has ended, and Telltale marks it “Left behind”. Hide remembers a process by its kind, its command with the numbers blanked out (ports, pids) and its folder, so the same server started again stays hidden.
+- Stop checks again, right before it sends the signal, that the process is still the same one (same pid and start time), that you own it, and that it is not root, part of macOS, an agent CLI, a terminal, Telltale or one of Telltale’s parents. It asks for confirmation the first time for each process.
+
+<p align="center">
+  <img src="docs/images/running-now.png" alt="Running Now: a Python http.server left behind for two days first, a Next.js server on port 3000 started from Terminal, the shop project grouping a Vite server and an API started by Claude Code, and a Playwright browser that keeps the display awake">
+</p>
 
 Telltale is not sandboxed: it has to read `~/Library/LaunchAgents` and run `/bin/launchctl`. The only network request it makes is the daily update check, which downloads `appcast.xml` from this repository's releases; you can turn it off in Settings.
 
@@ -80,6 +87,7 @@ Telltale is not sandboxed: it has to read `~/Library/LaunchAgents` and run `/bin
 - Routines installed by apps are read-only; their app manages them.
 - History covers runs Telltale saw or that are still in the unified log. A job that starts and finishes between two polls has no exact time unless the log has it.
 - Schedules that use a day of the month can be viewed, but the editor saves weekday and time rules only.
+- Running Now lists only your own processes, and stops only those. A server an app runs for itself (AirPlay, Spotify, Raycast) is left out. Once a session has ended, Telltale can’t tell which agent or terminal it was, so a left-behind process names no starter. A daemon you start on purpose and detach (a database without a launchd routine, a background server) also shows as left behind; Hide it once. Telemetry, MCP and language servers are recognized from their command line, so an unusual one may show up as a server or job. Long jobs are the commands a shell started; a job a tool runs some other way may not appear.
 
 ## For agents
 
