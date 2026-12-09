@@ -85,11 +85,15 @@ nonisolated enum WorktreeScanner {
                 tree.upstreamGone = upstream?.gone ?? false
                 tree.existsOnRemote = (upstream.map { remotes.contains($0.upstream) } ?? false) || remotes.contains("origin/\(branch)")
             }
+            if record.isDetached, let head = record.head {
+                tree.isDetached = true
+                tree.headIsReachable = await isReachable(head, in: repository)
+            }
             if !tree.isMissing {
-                if let status = await runGit(["-C", record.path, "status", "--porcelain"]), status.succeeded {
-                    let changed = status.stdout.split(separator: "\n").count
-                    tree.changedFiles = changed
-                    tree.isClean = changed == 0
+                if let status = await status(of: record.path) {
+                    tree.changedFiles = status.changes
+                    tree.ignoredAtRisk = status.ignoredAtRisk
+                    tree.isClean = status.isClean
                 }
                 if let log = await runGit(["-C", record.path, "log", "-1", "--format=%ct"]), let seconds = TimeInterval(log.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) {
                     tree.lastCommit = Date(timeIntervalSince1970: seconds)
@@ -98,6 +102,24 @@ nonisolated enum WorktreeScanner {
             trees.append(tree)
         }
         return trees
+    }
+
+    /// Everything `git worktree remove` would delete, whatever the repository's own settings say:
+    /// untracked files are always listed one by one, and ignored files are listed too, so one that is
+    /// not a rebuildable folder (a `.env`, say) counts as something to lose.
+    static func status(of path: String) async -> WorktreeStatus? {
+        guard let result = await runGit(["-C", path, "-c", "status.showUntrackedFiles=all",
+                                         "status", "--porcelain", "--untracked-files=all", "--ignored=matching"]),
+              result.succeeded else { return nil }
+        return WorktreeParser.status(result.stdout)
+    }
+
+    /// Whether a commit is on any branch, tag or remote branch, so removing a detached worktree that sits
+    /// on it loses nothing.
+    static func isReachable(_ commit: String, in repository: String) async -> Bool {
+        guard let result = await runGit(["-C", repository, "for-each-ref", "--contains", commit, "--count=1", "--format=%(refname)",
+                                         "refs/heads", "refs/tags", "refs/remotes"]), result.succeeded else { return false }
+        return !result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// `origin/main` when the remote says so, otherwise a local main or master.
@@ -122,7 +144,9 @@ nonisolated enum WorktreeScanner {
     }
 
     /// `git worktree remove` then `git worktree prune`, never with --force. Checks again first that the
-    /// path is a linked worktree of that repository, not its main one, and that it has no changes.
+    /// path is a linked worktree of that repository (not its main one, not locked), that a detached HEAD
+    /// is held by a branch or tag, and that nothing would be lost: no changes, no untracked files
+    /// (whatever `status.showUntrackedFiles` says), no ignored files outside rebuildable folders.
     @concurrent
     static func remove(path: String, repository: String) async throws {
         guard let list = await runGit(["-C", repository, "worktree", "list", "--porcelain"]), list.succeeded else {
@@ -131,13 +155,22 @@ nonisolated enum WorktreeScanner {
         let records = WorktreeParser.parse(list.stdout)
         let standardized = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
         func same(_ other: String) -> Bool { URL(fileURLWithPath: other).standardizedFileURL.resolvingSymlinksInPath().path == standardized }
-        guard let first = records.first, !same(first.path), records.dropFirst().contains(where: { same($0.path) }) else {
+        guard let first = records.first, !same(first.path), let record = records.dropFirst().first(where: { same($0.path) }) else {
             throw WorktreeError(message: "\((path as NSString).abbreviatingWithTildeInPath) isn’t a linked worktree of this repository.")
         }
-        guard let status = await runGit(["-C", path, "status", "--porcelain"]), status.succeeded else {
+        guard !record.isLocked else {
+            throw WorktreeError(message: "The worktree is locked. Telltale doesn’t remove locked worktrees.")
+        }
+        // A detached worktree on a commit no branch or tag holds: removing it would lose that commit.
+        if record.isDetached {
+            guard let head = record.head, await isReachable(head, in: repository) else {
+                throw WorktreeError(message: "The worktree is on a commit no branch or tag holds. Telltale doesn’t remove it, so the commit isn’t lost.")
+            }
+        }
+        guard let status = await status(of: path) else {
             throw WorktreeError(message: "Telltale couldn’t check the worktree for changes.")
         }
-        guard status.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard status.isClean else {
             throw WorktreeError(message: "The worktree has changes now. Telltale only removes worktrees with nothing to lose.")
         }
         guard let removal = try? await Shell.run(git, ["-C", repository, "worktree", "remove", path], timeout: .seconds(120), environment: ["GIT_TERMINAL_PROMPT": "0"]) else {

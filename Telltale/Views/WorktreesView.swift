@@ -126,9 +126,18 @@ struct WorktreesView: View {
     /// Names the path, branch and size, so the user knows exactly what goes.
     static func confirmation(for worktree: Worktree, size: Int64?) -> String {
         var text = "Telltale runs git worktree remove on \(WorktreeFormat.path(worktree.path))"
-        if let branch = worktree.branch { text += ", on branch \(branch)" }
+        if let branch = worktree.branch {
+            text += ", on branch \(branch)"
+        } else if let head = worktree.head {
+            text += ", detached at \(head.prefix(7))"
+        }
         if let size { text += ", which takes \(WorktreeFormat.size(size))" }
-        text += ". The folder is deleted. The branch and its commits stay in \(worktree.repositoryName)."
+        text += ". The folder is deleted, with its rebuildable folders such as node_modules."
+        if worktree.branch != nil {
+            text += " The branch and its commits stay in \(worktree.repositoryName)."
+        } else if worktree.isDetached && worktree.headIsReachable {
+            text += " Its commit is on a branch or tag, so it stays in \(worktree.repositoryName)."
+        }
         return text
     }
 }
@@ -228,7 +237,17 @@ struct WorktreeRow: View {
         } else if worktree.isClean == true {
             InfoChip(title: "Clean", symbol: "checkmark.circle")
         } else if worktree.isClean == false {
-            WarningChip(title: worktree.changedFiles == 1 ? "1 change" : "\(worktree.changedFiles) changes", symbol: "pencil.circle")
+            if worktree.changedFiles > 0 {
+                WarningChip(title: worktree.changedFiles == 1 ? "1 change" : "\(worktree.changedFiles) changes", symbol: "pencil.circle")
+            }
+            if worktree.ignoredAtRisk > 0 {
+                WarningChip(title: worktree.ignoredAtRisk == 1 ? "1 ignored file" : "\(worktree.ignoredAtRisk) ignored files", symbol: "eye.slash")
+                    .help("Files git ignores, such as a .env, that removing the worktree would delete")
+            }
+        }
+        if worktree.isDetached && !worktree.headIsReachable {
+            WarningChip(title: "Commit on no branch", symbol: "exclamationmark.triangle")
+                .help("Detached on a commit no branch or tag holds. Removing the worktree would lose it.")
         }
     }
 
@@ -238,13 +257,14 @@ struct WorktreeRow: View {
             ProgressView().controlSize(.small)
         } else if worktree.canRemove {
             Button("Remove Worktree…") { store.requestRemove(worktree) }
-                .help("Delete this worktree’s folder with git. Its branch and commits stay.")
+                .help(worktree.branch != nil ? "Delete this worktree’s folder with git. Its branch and commits stay." : "Delete this worktree’s folder with git. Its commit is on a branch or tag.")
         } else if !worktree.isMissing {
             HStack(spacing: 6) {
                 Button("Reveal in Finder") { reveal() }
                 Button("Open in Terminal") { openInTerminal() }
             }
-            .help(worktree.isClean == false ? "It has changes, so Telltale won’t remove it" : "")
+            .help(worktree.isClean == false ? "It has changes, so Telltale won’t remove it"
+                  : (worktree.isDetached && !worktree.headIsReachable) ? "Its commit is on no branch, so Telltale won’t remove it" : "")
         }
     }
 

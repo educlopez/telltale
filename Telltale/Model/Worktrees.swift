@@ -48,6 +48,29 @@ nonisolated enum WorktreeParser {
         return (String(line[..<space]), String(line[line.index(after: space)...]))
     }
 
+    /// Folders a build or a package manager makes again, so losing them with a worktree loses nothing.
+    static let rebuildable: Set<String> = ["node_modules", ".next", ".nuxt", ".svelte-kit", ".turbo", ".cache", ".parcel-cache", ".vite",
+                                           "dist", "build", "out", ".build", "DerivedData", "target", "coverage", ".venv", "venv",
+                                           "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".gradle", "Pods", ".expo", ".DS_Store",
+                                           ".vercel", ".astro", ".output", "tmp", ".tmp", "vendor"]
+
+    /// `git status --porcelain --untracked-files=all --ignored=matching`: changes and untracked files,
+    /// and ignored paths outside rebuildable folders, all of which `git worktree remove` would delete.
+    static func status(_ text: String) -> WorktreeStatus {
+        var status = WorktreeStatus()
+        for line in text.split(separator: "\n") where line.count > 3 {
+            let code = line.prefix(2)
+            let path = String(line.dropFirst(3))
+            if code == "!!" {
+                let parts = path.split(separator: "/").map(String.init)
+                if !parts.contains(where: { rebuildable.contains($0) }) && !path.hasSuffix(".log") { status.ignoredAtRisk += 1 }
+            } else {
+                status.changes += 1
+            }
+        }
+        return status
+    }
+
     /// `git for-each-ref --format='%(refname:short)|%(upstream:short)|%(upstream:track)' refs/heads`:
     /// each local branch's upstream, and whether that upstream is gone.
     static func upstreams(_ text: String) -> [String: (upstream: String, gone: Bool)] {
@@ -59,6 +82,14 @@ nonisolated enum WorktreeParser {
         }
         return result
     }
+}
+
+nonisolated struct WorktreeStatus: Equatable, Sendable {
+    /// Modified, staged, deleted and untracked paths.
+    var changes = 0
+    /// Ignored files outside rebuildable folders, such as a `.env`.
+    var ignoredAtRisk = 0
+    var isClean: Bool { changes == 0 && ignoredAtRisk == 0 }
 }
 
 /// A linked worktree (never the main one), with what Telltale found out about it.
@@ -78,6 +109,11 @@ nonisolated struct Worktree: Identifiable, Hashable, Sendable {
     var upstreamGone = false
     var isLocked = false
     var isMissing = false
+    /// Ignored files that are not in a rebuildable folder: removing the worktree would delete them.
+    var ignoredAtRisk = 0
+    var isDetached = false
+    /// For a detached HEAD: whether a branch, tag or remote branch holds the commit.
+    var headIsReachable = true
 
     var repositoryName: String { (repository as NSString).lastPathComponent }
     var name: String { (path as NSString).lastPathComponent }
@@ -107,7 +143,8 @@ nonisolated struct Worktree: Identifiable, Hashable, Sendable {
     }
 
     /// Remove Worktree is offered only when nothing would be lost.
-    var canRemove: Bool { isClean == true && !isLocked && !isMissing }
+    /// A detached worktree on a commit nothing else holds is never offered: removing it loses the commit.
+    var canRemove: Bool { isClean == true && !isLocked && !isMissing && (!isDetached || headIsReachable) }
 }
 
 nonisolated enum WorktreeFormat {

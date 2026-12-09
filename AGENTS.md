@@ -43,7 +43,7 @@ Telltale/
               ReadOnlySources (crontab, login items, /Library agents and daemons),
               ProcessScanner (ps + lsof + libproc, ProcessSignaller for Stop),
               FootprintScanner (agent configs), WorktreeScanner (repo discovery, git, du, remove),
-              ShellStartupReader, ActivityStore (actor, snapshot.json + events.json)
+              ShellStartupReader, ActivityStore (actor, one activity.json written atomically)
   Store/      AgentStore (@Observable state and actions), AgentItem (health), DemoData and DemoFootprint (DEBUG only)
   Views/      SwiftUI views
   Resources/  Telltale.icon (Icon Composer, layered Liquid Glass icon)
