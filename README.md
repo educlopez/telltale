@@ -53,7 +53,7 @@ Your Mac runs scheduled jobs through launchd: backups, syncs, scripts you set up
 Requires macOS 26 or later, on Apple silicon or Intel.
 
 1. Download `Telltale-<version>.zip` from the [latest release](https://github.com/educlopez/telltale/releases/latest) and unzip it.
-2. Move **Telltale** to your Applications folder and open it.
+2. In Finder, drag **Telltale** into your Applications folder, then open it from there. Opening it straight from Downloads, or moving it with `mv` in Terminal, makes macOS run it from a read-only copy, and updates then fail with "Telltale can’t be updated if it’s running from the location it was downloaded to". If that happens, quit Telltale and drag it into Applications with Finder again.
 3. Telltale isn't notarized by Apple yet, so the first time macOS says it can't check it for malicious software. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to the message about Telltale. You only do this once.
 
 To start Telltale at login, turn on **Open at login** in Settings (⌘,).
