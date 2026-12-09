@@ -7,7 +7,7 @@ nonisolated struct PlistStore: Sendable {
 
     init(
         directory: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/LaunchAgents"),
-        backupDirectory: URL = URL.applicationSupportDirectory.appending(path: "Sundial/Backups")
+        backupDirectory: URL = URL.applicationSupportDirectory.appending(path: "Telltale/Backups")
     ) {
         self.directory = directory
         self.backupDirectory = backupDirectory

@@ -93,6 +93,29 @@ nonisolated struct Triggers: Equatable, Sendable {
 
     var isScheduled: Bool { !calendar.isEmpty || interval != nil }
 
+    /// Every scheduled fire date inside `interval`, capped so a per-minute schedule stays cheap.
+    /// Interval schedules count from the start of the window: launchd counts from load time, so they are approximate.
+    func occurrences(in window: DateInterval, limit: Int = 288, calendar cal: Calendar = .current) -> [Date] {
+        var dates: [Date] = []
+        for slot in calendar {
+            var cursor = window.start.addingTimeInterval(-1)
+            while dates.count < limit,
+                  let next = cal.nextDate(after: cursor, matching: slot.dateComponents, matchingPolicy: .nextTime),
+                  next <= window.end {
+                dates.append(next)
+                cursor = next
+            }
+        }
+        if let interval, interval >= 60 {
+            var next = window.start
+            while next <= window.end, dates.count < limit {
+                dates.append(next)
+                next = next.addingTimeInterval(TimeInterval(interval))
+            }
+        }
+        return Array(Set(dates)).sorted()
+    }
+
     /// Next `count` fire dates from calendar slots and the interval.
     func nextRuns(after date: Date = .now, count: Int = 3, calendar cal: Calendar = .current) -> [Date] {
         var dates: [Date] = []

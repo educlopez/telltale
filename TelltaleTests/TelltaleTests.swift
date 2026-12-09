@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Sundial
+@testable import Telltale
 
 @Suite("launchctl print")
 struct RuntimeStatusTests {
@@ -59,6 +59,39 @@ struct TriggerTests {
         #expect(parts.weekday == 1) // Sunday
         #expect(parts.day == 13)
         #expect(parts.hour == 10)
+    }
+}
+
+@Suite("Occurrences")
+struct OccurrenceTests {
+    @Test func listsEveryRunInsideTheDay() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Madrid")!
+        let start = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 9)))
+        let day = DateInterval(start: start, duration: 86400)
+        let twice = Triggers(calendar: [CalendarSlot(minute: 0, hour: 8), CalendarSlot(minute: 0, hour: 20)])
+        #expect(twice.occurrences(in: day, calendar: cal).count == 2)
+        #expect(Triggers(interval: 900).occurrences(in: day, calendar: cal).count == 97)
+        // Wednesday 9 December has no Sunday run.
+        #expect(Triggers(calendar: [CalendarSlot(minute: 0, hour: 10, weekday: 0)]).occurrences(in: day, calendar: cal).isEmpty)
+    }
+}
+
+@Suite("Routine glyphs")
+struct GlyphTests {
+    @Test func picksTheJobFromTheLabel() {
+        #expect(RoutineGlyph.match(label: "com.jane.download-invoices", target: "/bin/run.sh")?.symbol == "doc.text.fill")
+        #expect(RoutineGlyph.match(label: "com.jane.backup-photos", target: "/bin/run.sh")?.hue == .blue)
+        #expect(RoutineGlyph.match(label: "com.jane.tidy-downloads", target: "/bin/run.sh")?.symbol == "tray.full.fill")
+    }
+
+    @Test func readsTheScriptNameToo() {
+        #expect(RoutineGlyph.match(label: "com.jane.job1", target: "/Users/jane/bin/sync_notes.sh")?.symbol == "arrow.triangle.2.circlepath")
+    }
+
+    @Test func ignoresTheReverseDNSPrefix() {
+        // "ai" in the author part of the label must not make it an AI routine.
+        #expect(RoutineGlyph.match(label: "ai.sapira.unknown-thing", target: "/bin/x") == nil)
     }
 }
 

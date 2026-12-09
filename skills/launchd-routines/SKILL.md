@@ -1,22 +1,22 @@
 ---
 name: launchd-routines
 description: >-
-  Create, inspect, fix, reschedule and remove macOS launchd agents (the plists in ~/Library/LaunchAgents) so they run reliably and show up clearly in Sundial. Use whenever the task is to run a script on a schedule on a Mac, set up a cron-like job, check why a scheduled job did not run, read its logs, change when it runs, or clean one up. Triggers on: launchd, LaunchAgent, launchctl, plist, cron on macOS, run every day at, schedule a script, scheduled job, background job, exit code 78, EX_CONFIG, Sundial.
+  Create, inspect, fix, reschedule and remove macOS launchd agents (the plists in ~/Library/LaunchAgents) so they run reliably and show up clearly in Telltale. Use whenever the task is to run a script on a schedule on a Mac, set up a cron-like job, check why a scheduled job did not run, read its logs, change when it runs, or clean one up. Triggers on: launchd, LaunchAgent, launchctl, plist, cron on macOS, run every day at, schedule a script, scheduled job, background job, exit code 78, EX_CONFIG, Telltale.
 metadata:
   category: Developer tools
-  summary: "Create, debug and manage launchd agents on macOS, the way Sundial expects them."
+  summary: "Create, debug and manage launchd agents on macOS, the way Telltale expects them."
   type: workflow
 version: "1.0.0"
 ---
 
 # launchd routines
 
-A routine is a launchd agent: a plist in `~/Library/LaunchAgents` that tells launchd what to run and when. Sundial reads those plists and `launchctl`, so everything here also works without the app; the app only makes the result visible.
+A routine is a launchd agent: a plist in `~/Library/LaunchAgents` that tells launchd what to run and when. Telltale reads those plists and `launchctl`, so everything here also works without the app; the app only makes the result visible.
 
 ## Create a routine
 
 1. **Write the script first** and run it by hand until it works. launchd runs it with almost no environment: `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`, there is no shell profile, and the working directory is `/`. Use absolute paths, or set `PATH` in the plist (step 3).
-2. **Pick a label** in reverse-DNS form that names the job: `com.<you>.<what-it-does>`, for example `com.jane.backup-photos`. Sundial shows the last part as the routine's name ("Backup photos"), so make it readable, with hyphens between words.
+2. **Pick a label** in reverse-DNS form that names the job: `com.<you>.<what-it-does>`, for example `com.jane.backup-photos`. Telltale shows the last part as the routine's name ("Backup photos"), so make it readable, with hyphens between words.
 3. **Write the plist** at `~/Library/LaunchAgents/<label>.plist`:
 
    ```xml
@@ -47,7 +47,7 @@ A routine is a launchd agent: a plist in `~/Library/LaunchAgents` that tells lau
    </plist>
    ```
 
-   - **Always set `StandardOutPath` and `StandardErrorPath`.** Without them the output is lost, and Sundial has no log to show and no "last activity" time. Put them in `~/Library/Logs/`.
+   - **Always set `StandardOutPath` and `StandardErrorPath`.** Without them the output is lost, and Telltale has no log to show and no "last activity" time. Put them in `~/Library/Logs/`.
    - `zsh -l` loads the login profile, so Homebrew tools are on `PATH`. Without `-l`, add an `EnvironmentVariables` dict with `PATH`.
    - Paths must be absolute. launchd does not expand `~` or `$HOME`.
 4. **Check the plist:** `plutil -lint ~/Library/LaunchAgents/<label>.plist` must print `OK`.
@@ -68,7 +68,7 @@ A routine is a launchd agent: a plist in `~/Library/LaunchAgents` that tells lau
 
 - A key you leave out is a wildcard. `{Hour: 8}` with no `Minute` runs **every minute from 08:00 to 08:59**. Always set `Minute`.
 - If the Mac is asleep at the scheduled time, launchd runs the job once when it wakes. If it is shut down, the run is skipped.
-- To change a schedule, edit the plist, then reload: `launchctl bootout gui/$(id -u)/<label>` and `launchctl bootstrap gui/$(id -u) <plist>`. Sundial's "Edit Schedule" does this and keeps a backup of the old plist.
+- To change a schedule, edit the plist, then reload: `launchctl bootout gui/$(id -u)/<label>` and `launchctl bootstrap gui/$(id -u) <plist>`. Telltale's "Edit Schedule" does this and keeps a backup of the old plist.
 
 ## Diagnose a routine
 

@@ -1,4 +1,4 @@
-name: Sundial
+name: Telltale
 options:
   bundleIdPrefix: com.educlopez
   deploymentTarget:
@@ -22,52 +22,52 @@ packages:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.10.1
 targets:
-  Sundial:
+  Telltale:
     type: application
     platform: macOS
-    sources: [Sundial]
+    sources: [Telltale]
     dependencies:
       - package: Sparkle
     info:
-      path: Sundial/Resources/Info.plist
+      path: Telltale/Resources/Info.plist
       properties:
-        CFBundleDisplayName: Sundial
+        CFBundleDisplayName: Telltale
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleIconName: Sundial
+        CFBundleIconName: Telltale
         LSApplicationCategoryType: public.app-category.developer-tools
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSHumanReadableCopyright: "© 2026 Eduardo Calvo. MIT License."
         # Sparkle: the appcast is attached to every GitHub release, so "latest" always points at the newest one.
-        SUFeedURL: https://github.com/educlopez/sundial/releases/latest/download/appcast.xml
+        SUFeedURL: https://github.com/educlopez/telltale/releases/latest/download/appcast.xml
         SUPublicEDKey: nfTEFsJYY8wacJRj7V7VreWC9UXgEhddfrkJVFOo2q0=
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 86400
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.educlopez.sundial
+        PRODUCT_BUNDLE_IDENTIFIER: com.educlopez.telltale
         ENABLE_HARDENED_RUNTIME: YES
         # Not sandboxed on purpose: the app reads ~/Library/LaunchAgents and runs launchctl.
         ENABLE_APP_SANDBOX: NO
         GENERATE_INFOPLIST_FILE: NO
-        # Sundial.icon is a layered Icon Composer file; Xcode builds the Liquid Glass icon from it.
-        ASSETCATALOG_COMPILER_APPICON_NAME: Sundial
-  SundialTests:
+        # Telltale.icon is a layered Icon Composer file; Xcode builds the Liquid Glass icon from it.
+        ASSETCATALOG_COMPILER_APPICON_NAME: Telltale
+  TelltaleTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [SundialTests]
+    sources: [TelltaleTests]
     dependencies:
-      - target: Sundial
+      - target: Telltale
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.educlopez.sundial.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.educlopez.telltale.tests
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: $(TEST_HOST)
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Sundial.app/Contents/MacOS/Sundial
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Telltale.app/Contents/MacOS/Telltale
 schemes:
-  Sundial:
+  Telltale:
     build:
       targets:
-        Sundial: all
+        Telltale: all
     test:
-      targets: [SundialTests]
+      targets: [TelltaleTests]

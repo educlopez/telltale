@@ -1,12 +1,12 @@
 import SwiftUI
 
 @main
-struct SundialApp: App {
+struct TelltaleApp: App {
     @State private var store = AgentStore()
     @State private var updater = Updater()
 
     var body: some Scene {
-        Window("Sundial", id: "main") {
+        Window("Telltale", id: "main") {
             MainWindow(store: store)
                 .task {
                     store.startPolling()
@@ -20,7 +20,7 @@ struct SundialApp: App {
                 CheckForUpdatesButton(updater: updater)
             }
             CommandGroup(replacing: .help) {
-                Link("Sundial on GitHub", destination: URL(string: "https://github.com/educlopez/sundial")!)
+                Link("Telltale on GitHub", destination: URL(string: "https://github.com/educlopez/telltale")!)
                 Link("About launchd", destination: URL(string: "https://www.launchd.info")!)
             }
         }
@@ -39,14 +39,14 @@ struct SundialApp: App {
     }
 }
 
-/// The menu bar icon: a sun, with a warning badge when one of your routines needs attention.
+/// The menu bar icon: wind, the thing a telltale shows; a warning when one of your routines needs attention.
 private struct MenuBarLabel: View {
     let attention: Int
 
     var body: some View {
-        Image(systemName: attention > 0 ? "exclamationmark.triangle.fill" : "sun.horizon.fill")
+        Image(systemName: attention > 0 ? "exclamationmark.triangle.fill" : "wind")
             .symbolRenderingMode(.hierarchical)
             .contentTransition(.symbolEffect(.replace))
-            .accessibilityLabel(attention > 0 ? "Sundial: \(attention) routines need attention" : "Sundial")
+            .accessibilityLabel(attention > 0 ? "Telltale: \(attention) routines need attention" : "Telltale")
     }
 }

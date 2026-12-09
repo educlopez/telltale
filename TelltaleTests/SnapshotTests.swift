@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 import Testing
-@testable import Sundial
+@testable import Telltale
 
-/// Renders views to PNG for visual review. Only runs when /tmp/sundial-snapshots exists
+/// Renders views to PNG for visual review. Only runs when /tmp/telltale-snapshots exists
 /// (an environment variable does not reach a test bundle hosted inside the app).
-@Suite("Snapshots", .enabled(if: FileManager.default.fileExists(atPath: "/tmp/sundial-snapshots")))
+@Suite("Snapshots", .enabled(if: FileManager.default.fileExists(atPath: "/tmp/telltale-snapshots")))
 @MainActor
 struct SnapshotTests {
-    let directory = URL(fileURLWithPath: "/tmp/sundial-snapshots")
+    let directory = URL(fileURLWithPath: "/tmp/telltale-snapshots")
 
     private func render(_ view: some View, size: CGSize, name: String) throws {
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
@@ -30,6 +30,6 @@ struct SnapshotTests {
     @Test func menuBar() throws {
         let store = AgentStore()
         store.setPreviewItems(DemoData.items)
-        try render(MenuBarView(store: store, updater: Updater(start: false)).background(.background), size: CGSize(width: 320, height: 370), name: "menu-bar")
+        try render(MenuBarView(store: store, updater: Updater(start: false)).background(.background), size: CGSize(width: 320, height: 450), name: "menu-bar")
     }
 }

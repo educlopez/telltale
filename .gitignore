@@ -1,5 +1,7 @@
 .DS_Store
 build/
 DerivedData/
-Sundial.xcodeproj/
-Sundial/Resources/Info.plist
+Telltale.xcodeproj/
+Telltale/Resources/Info.plist
+.vercel
+.env*

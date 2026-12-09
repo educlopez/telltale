@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v1.2.0 to build Sundial, sign the update for Sparkle and publish a GitHub release.
+# Push a tag like v1.2.0 to build Telltale, sign the update for Sparkle and publish a GitHub release.
 # The release carries appcast.xml, so every installed copy finds the update on its next check.
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
           VERSION="${TAG#v}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           xcodegen generate
-          xcodebuild -project Sundial.xcodeproj -scheme Sundial -configuration Release \
+          xcodebuild -project Telltale.xcodeproj -scheme Telltale -configuration Release \
             -derivedDataPath build -destination 'generic/platform=macOS' \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             build -quiet
@@ -39,7 +39,7 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/Sundial.app "dist/Sundial-$VERSION.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/Telltale.app "dist/Telltale-$VERSION.zip"
 
       - name: Release notes
         env:
@@ -47,7 +47,7 @@ jobs:
         run: |
           gh api "repos/${{ github.repository }}/releases/generate-notes" -f tag_name="$TAG" --jq .body > notes.md
           # Sparkle shows an HTML file next to the archive as the release notes in its update dialog.
-          gh api markdown -f text="$(cat notes.md)" -f mode=gfm > "dist/Sundial-$VERSION.html"
+          gh api markdown -f text="$(cat notes.md)" -f mode=gfm > "dist/Telltale-$VERSION.html"
 
       - name: Sign the update and write the appcast
         env:
@@ -68,5 +68,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" "dist/Sundial-$VERSION.zip" dist/appcast.xml \
-            --title "Sundial $VERSION" --notes-file notes.md --verify-tag
+          gh release create "$TAG" "dist/Telltale-$VERSION.zip" dist/appcast.xml \
+            --title "Telltale $VERSION" --notes-file notes.md --verify-tag

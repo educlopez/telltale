@@ -42,7 +42,7 @@ private struct GeneralSettings: View {
                     Text(loginError).font(.caption).foregroundStyle(.red)
                 }
             } footer: {
-                Text("Sundial lives in the menu bar and checks your routines every 30 seconds.")
+                Text("Telltale lives in the menu bar and checks your routines every 30 seconds.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -61,13 +61,13 @@ private struct GeneralSettings: View {
             Section {
                 LabeledContent("Schedule backups") {
                     Button("Show in Finder") {
-                        let url = URL.applicationSupportDirectory.appending(path: "Sundial/Backups")
+                        let url = URL.applicationSupportDirectory.appending(path: "Telltale/Backups")
                         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                         NSWorkspace.shared.open(url)
                     }
                 }
             } footer: {
-                Text("Before Sundial changes a schedule, it saves a copy of the plist here.")
+                Text("Before Telltale changes a schedule, it saves a copy of the plist here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -86,12 +86,12 @@ private struct AboutSettings: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
-            Text("Sundial").font(.title2.weight(.semibold))
+            Text("Telltale").font(.title2.weight(.semibold))
             Text("Version \(version)").foregroundStyle(.secondary)
             Text("See and manage the launchd routines on your Mac.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            Link("github.com/educlopez/sundial", destination: URL(string: "https://github.com/educlopez/sundial")!)
+            Link("github.com/educlopez/telltale", destination: URL(string: "https://github.com/educlopez/telltale")!)
                 .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)

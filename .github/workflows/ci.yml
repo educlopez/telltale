@@ -25,5 +25,5 @@ jobs:
       - name: Build and test
         run: |
           xcodegen generate
-          xcodebuild -project Sundial.xcodeproj -scheme Sundial -derivedDataPath build \
+          xcodebuild -project Telltale.xcodeproj -scheme Telltale -derivedDataPath build \
             -destination 'platform=macOS' test

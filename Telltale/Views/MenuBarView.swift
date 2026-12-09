@@ -9,6 +9,11 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if !store.myItems.isEmpty {
+                DayTimeline(items: store.myItems, compact: true)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 10)
+            }
             if store.myItems.isEmpty {
                 Text("No routines yet")
                     .foregroundStyle(.secondary)
@@ -56,11 +61,11 @@ struct MenuBarView: View {
 
     private var footer: some View {
         VStack(spacing: 2) {
-            MenuAction(title: "Open Sundial", shortcut: "O") { open() }
+            MenuAction(title: "Open Telltale", shortcut: "O") { open() }
             MenuAction(title: "Check for Updates…", shortcut: nil) { updater.checkForUpdates() }
                 .disabled(!updater.canCheckForUpdates)
             MenuAction(title: "Settings…", shortcut: ",") { openSettings() }
-            MenuAction(title: "Quit Sundial", shortcut: "Q") { NSApp.terminate(nil) }
+            MenuAction(title: "Quit Telltale", shortcut: "Q") { NSApp.terminate(nil) }
         }
         .padding(.horizontal, 6)
     }

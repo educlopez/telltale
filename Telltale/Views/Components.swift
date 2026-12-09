@@ -36,16 +36,43 @@ struct AgentIcon: View {
                 .interpolation(.high)
                 .frame(width: size, height: size)
         } else {
-            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                .fill(definition.tint.gradient)
-                .frame(width: size, height: size)
-                .overlay {
-                    Image(systemName: definition.symbol)
-                        .font(.system(size: size * 0.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .shadow(color: .black.opacity(0.12), radius: 0.5, y: 0.5)
+            GlyphTile(symbol: definition.symbol, tint: definition.tint, size: size)
         }
+    }
+}
+
+/// An app-icon style tile: a lit gradient, a bright top edge like light catching glass,
+/// and a white glyph with a hairline shadow so it reads on any colour.
+struct GlyphTile: View {
+    let symbol: String
+    let tint: Color
+    var size: CGFloat = 28
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.235, style: .continuous) }
+
+    var body: some View {
+        shape
+            .fill(LinearGradient(colors: [tint.mix(with: .white, by: 0.28), tint, tint.mix(with: .black, by: 0.12)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay {
+                // A soft sheen on the upper half.
+                shape
+                    .fill(LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center))
+            }
+            .overlay {
+                shape
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.05), .black.opacity(0.12)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: max(0.5, size / 56))
+            }
+            .overlay {
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.48, weight: .semibold))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.22), radius: size / 80, y: size / 80)
+            }
+            .frame(width: size, height: size)
+            .shadow(color: tint.opacity(0.28), radius: size / 10, y: size / 18)
     }
 }
 
@@ -60,15 +87,19 @@ extension AgentDefinition {
         return nil
     }
 
-    /// A stable colour per routine, picked from the system palette.
+    private var glyph: RoutineGlyph? { RoutineGlyph.match(label: label, target: target) }
+
+    /// The colour of what the routine does, or a stable colour from the system palette.
     var tint: Color {
+        if let glyph { return glyph.hue.color }
         let palette: [Color] = [.blue, .indigo, .purple, .pink, .orange, .teal, .green, .mint, .cyan, .brown]
         let hash = label.unicodeScalars.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1.value) }
         return palette[abs(hash) % palette.count]
     }
 
-    /// What starts the routine, since that is what tells routines apart at a glance.
+    /// What the routine does when its name says so; otherwise what starts it.
     var symbol: String {
+        if let glyph { return glyph.symbol }
         if origin == .homebrew { return "mug.fill" }
         if triggers.keepAlive { return "infinity" }
         if !triggers.calendar.isEmpty { return "calendar" }
@@ -155,6 +186,26 @@ struct AgentRow: View {
         default:
             if let next = item.nextRun { return "Next " + next.formatted(.relative(presentation: .named)) }
             return ScheduleDescription.describe(item.definition.triggers)
+        }
+    }
+}
+
+extension RoutineGlyph.Hue {
+    var color: Color {
+        switch self {
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .mint: .mint
+        case .teal: .teal
+        case .cyan: .cyan
+        case .blue: .blue
+        case .indigo: .indigo
+        case .purple: .purple
+        case .pink: .pink
+        case .brown: .brown
+        case .gray: .gray
         }
     }
 }

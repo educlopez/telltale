@@ -33,6 +33,11 @@ final class AgentStore {
         set { withMutation(keyPath: \.showThirdParty) { defaults.set(newValue, forKey: "showThirdParty") } }
     }
 
+    /// Sidebar selection for the Today overview, which is not a routine.
+    static let todayID = "telltale.today"
+
+    var isTodaySelected: Bool { selection == nil || selection == Self.todayID }
+
     var selectedItem: AgentItem? { items.first { $0.id == selection } }
 
     var visibleItems: [AgentItem] {
@@ -73,7 +78,7 @@ final class AgentStore {
             if items.isEmpty { items = DemoData.items }
             #endif
             lastRefresh = .now
-            if selection == nil || !items.contains(where: { $0.id == selection }) { selection = visibleItems.first?.id }
+            if let selection, selection != Self.todayID, !items.contains(where: { $0.id == selection }) { self.selection = Self.todayID }
             return
         }
 
@@ -101,7 +106,7 @@ final class AgentStore {
         notifyNewFailures(in: fresh)
         if fresh != items { items = fresh }
         lastRefresh = .now
-        if selection == nil || !items.contains(where: { $0.id == selection }) { selection = visibleItems.first?.id }
+        if let selection, selection != Self.todayID, !items.contains(where: { $0.id == selection }) { self.selection = Self.todayID }
     }
 
     #if DEBUG

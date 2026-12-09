@@ -8,7 +8,9 @@ struct MainWindow: View {
         NavigationSplitView {
             sidebar
         } detail: {
-            if let item = store.selectedItem {
+            if store.isTodaySelected {
+                TodayView(store: store)
+            } else if let item = store.selectedItem {
                 AgentDetailView(store: store, item: item)
                     .id(item.id)
             } else {
@@ -25,6 +27,12 @@ struct MainWindow: View {
 
     private var sidebar: some View {
         List(selection: $store.selection) {
+            if query.isEmpty {
+                Label("Today", systemImage: "sun.horizon.fill")
+                    .symbolRenderingMode(.multicolor)
+                    .badge(store.attentionCount)
+                    .tag(AgentStore.todayID)
+            }
             ForEach(store.groups(matching: query), id: \.origin) { group in
                 Section(group.origin.title) {
                     ForEach(group.items) { item in
