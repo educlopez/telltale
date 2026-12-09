@@ -19,9 +19,18 @@ struct MainWindow: View {
     }
 
     private var content: some View {
-        NavigationSplitView {
-            sidebar
-        } detail: {
+        presentations(
+            NavigationSplitView {
+                sidebar
+            } detail: {
+                detail
+            }
+        )
+        .frame(minWidth: 860, minHeight: 560)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
             if store.isTodaySelected {
                 TodayView(store: store)
             } else if store.selection == AgentStore.runningNowID {
@@ -51,7 +60,25 @@ struct MainWindow: View {
             } else {
                 ContentUnavailableView("No Routine Selected", systemImage: "sun.horizon", description: Text("Choose a routine in the sidebar."))
             }
-        }
+    }
+
+    /// Alerts, dialogs and sheets, split from `content` so the type checker handles them in parts.
+    private func presentations(_ base: some View) -> some View {
+        dialogs(base)
+            .sheet(isPresented: $store.isCreatingRoutine) { newRoutineSheet }
+            .sheet(isPresented: aiSheetShown) {
+                if let request = store.aiRequest {
+                    AIResultSheet(store: store, request: request)
+                }
+            }
+    }
+
+    private var aiSheetShown: Binding<Bool> {
+        Binding(get: { store.aiRequest != nil }, set: { if !$0 { store.dismissAIRequest() } })
+    }
+
+    private func dialogs(_ base: some View) -> some View {
+        base
         .alert("Couldn’t Complete the Action", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -67,7 +94,9 @@ struct MainWindow: View {
         } message: { _ in
             Text("Telltale stops the routine and moves its plist to the Trash. The script it runs and its logs stay where they are.")
         }
-        .sheet(isPresented: $store.isCreatingRoutine) {
+    }
+
+    private var newRoutineSheet: some View {
             NewRoutineSheet(
                 takenLabels: store.takenLabels, logDirectory: store.logDirectory, agentsDirectory: store.plists.directory,
                 providerTitle: store.aiAvailable ? store.aiProviderTitle : nil,
@@ -75,13 +104,6 @@ struct MainWindow: View {
             ) { draft in
                 Task { await store.createRoutine(draft) }
             }
-        }
-        .sheet(isPresented: Binding(get: { store.aiRequest != nil }, set: { if !$0 { store.dismissAIRequest() } })) {
-            if let request = store.aiRequest {
-                AIResultSheet(store: store, request: request)
-            }
-        }
-        .frame(minWidth: 860, minHeight: 560)
     }
 
     private var sidebar: some View {
