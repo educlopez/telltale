@@ -46,7 +46,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.educlopez.telltale
-        ENABLE_HARDENED_RUNTIME: YES
+        # Off while the app is signed ad hoc: with it on, library validation rejects the
+        # embedded Sparkle framework once the download is quarantined. Turn it back on
+        # together with Developer ID signing and notarization.
+        ENABLE_HARDENED_RUNTIME: NO
         # Not sandboxed on purpose: the app reads ~/Library/LaunchAgents and runs launchctl.
         ENABLE_APP_SANDBOX: NO
         GENERATE_INFOPLIST_FILE: NO
