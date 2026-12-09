@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// What a change was about.
@@ -218,11 +219,16 @@ nonisolated extension ActivityPrint {
     }
 
     static func cron(_ jobs: [CronJob]) -> [String: ActivityPrint] {
-        // Keyed by command, so editing a job's schedule reads as a change, not a removal and an addition.
+        // Keyed by the command's SHA-256, so editing a job's schedule reads as a change, not a removal and
+        // an addition, and the command itself (which may hold a token) is never written to disk.
         Dictionary(jobs.map { job in
-            (job.command, ActivityPrint(title: job.displayName, category: .cronJob, hash: StableHash.hex(job.expression),
-                                        target: job.id, detail: Redaction.redactCommand(job.command)))
+            (cronKey(job.command), ActivityPrint(title: job.displayName, category: .cronJob, hash: StableHash.hex(job.expression),
+                                                 target: job.id, detail: job.expression))
         }, uniquingKeysWith: { first, _ in first })
+    }
+
+    static func cronKey(_ command: String) -> String {
+        "cron:" + SHA256.hash(data: Data(command.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     static func loginItems(_ items: [BackgroundItem]) -> [String: ActivityPrint] {
