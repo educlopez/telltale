@@ -59,15 +59,20 @@ nonisolated struct FootprintFact: Hashable, Codable, Sendable {
 }
 
 nonisolated struct FootprintItem: Identifiable, Hashable, Sendable {
-    var id: String { "\(tool)|\(kind.rawValue)|\(scope ?? "")|\(name)" }
+    /// Includes the defining file, so a hook on the same event in settings.json and settings.local.json,
+    /// or CLAUDE.md and .claude/CLAUDE.md in one project, stay two items.
+    var id: String { "\(tool)|\(kind.rawValue)|\(scope ?? "")|\(definedIn)|\(name)" }
     let tool: String
     let kind: FootprintKind
     let name: String
     /// One line: the command or URL, the description, the hook's command.
     var summary: String
     var facts: [FootprintFact] = []
-    /// The file that defines it.
+    /// What Reveal in Finder opens: the defining file, or a plugin's install folder.
     var path: String
+    /// The file whose contents declare the item. Stable across updates (a plugin's install folder
+    /// changes with its version; the list that names it does not).
+    let definedIn: String
     /// A project folder for project-level items; nil for the user's own.
     var scope: String?
     var modified: Date?
@@ -77,13 +82,15 @@ nonisolated struct FootprintItem: Identifiable, Hashable, Sendable {
     var fingerprint: String
 
     init(tool: String, kind: FootprintKind, name: String, summary: String, facts: [FootprintFact] = [], path: String,
-         scope: String? = nil, modified: Date? = nil, size: Int64? = nil, isEnabled: Bool = true, fingerprint: String? = nil) {
+         scope: String? = nil, modified: Date? = nil, size: Int64? = nil, isEnabled: Bool = true, fingerprint: String? = nil,
+         definedIn: String? = nil) {
         self.tool = tool
         self.kind = kind
         self.name = name
         self.summary = summary
         self.facts = facts
         self.path = path
+        self.definedIn = definedIn ?? path
         self.scope = scope
         self.modified = modified
         self.size = size
@@ -172,7 +179,8 @@ nonisolated enum FootprintParser {
         let headerKeys = (config["headers"] as? [String: Any])?.keys.sorted() ?? []
         let disabled = (config["disabled"] as? Bool) == true || (config["enabled"] as? Bool) == false
 
-        let commandLine = command.map { Redaction.redactCommand(([$0] + args).map(quoteIfNeeded).joined(separator: " ")) }
+        // Each argument is redacted on its own first, so a value with spaces never splits around the mask.
+        let commandLine = command.map { (Redaction.redactArguments([$0] + args)).map(quoteIfNeeded).joined(separator: " ") }
         let shownURL = url.map(Redaction.redactURL)
         var facts = [FootprintFact(label: "Transport", value: transport)]
         if let commandLine { facts.append(FootprintFact(label: "Command", value: commandLine)) }
@@ -257,7 +265,7 @@ nonisolated enum FootprintParser {
             let parts = [version.map { "Version \($0)" }, isOn ? "On" : "Off"].compactMap(\.self)
             return FootprintItem(tool: "claude-code", kind: .plugin, name: name, summary: parts.joined(separator: " · "), facts: facts,
                                  path: installPath ?? path, modified: updated, isEnabled: isOn,
-                                 fingerprint: "\(version ?? "")|\(isOn)")
+                                 fingerprint: "\(version ?? "")|\(isOn)", definedIn: path)
         }
     }
 
