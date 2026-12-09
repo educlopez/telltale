@@ -3,13 +3,29 @@ import SwiftUI
 struct MainWindow: View {
     @Bindable var store: AgentStore
     @State private var query = ""
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        content
+            .task {
+                // A click on a notification selects what it is about and brings this window forward,
+                // reopening it if it was closed.
+                NotificationRouter.shared.setHandler { [store, openWindow] target in
+                    store.selection = target
+                    openWindow(id: "main")
+                    NSApp.activate()
+                }
+            }
+    }
+
+    private var content: some View {
         NavigationSplitView {
             sidebar
         } detail: {
             if store.isTodaySelected {
                 TodayView(store: store)
+            } else if store.selection == AgentStore.runningNowID {
+                RunningNowView(store: store)
             } else if store.selection == AgentStore.loginItemsID {
                 LoginItemsView(store: store)
             } else if let item = store.selectedItem {
@@ -55,6 +71,14 @@ struct MainWindow: View {
                     .symbolRenderingMode(.multicolor)
                     .badge(store.attentionCount)
                     .tag(AgentStore.todayID)
+                Label {
+                    Text("Running Now")
+                } icon: {
+                    RunningNowSidebarIcon()
+                }
+                .badge(store.runningBadgeCount)
+                    .tag(AgentStore.runningNowID)
+                    .help(store.unhiddenRunning.headline)
             }
             ForEach(store.groups(matching: query), id: \.origin) { group in
                 Section(group.origin.title) {

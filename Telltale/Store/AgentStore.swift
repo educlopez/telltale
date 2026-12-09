@@ -26,6 +26,18 @@ final class AgentStore {
     var isCreatingRoutine = false
     /// The routine waiting for the user to confirm Delete Routine.
     var pendingDeletion: AgentItem?
+    /// Servers, headless browsers and long jobs on the Mac right now.
+    private(set) var running: RunningSnapshot = .empty
+    /// Running Now items with a Stop in flight.
+    private(set) var stopping: Set<String> = []
+    /// Items that ignored Stop for 5 seconds, so they offer Force Stop.
+    private(set) var ignoredStop: Set<String> = []
+    /// The item waiting for the user to confirm Stop.
+    var pendingStop: RunningItem?
+    /// The project folder waiting for the user to confirm Stop.
+    var pendingGroupStop: RunningGroup?
+    /// Lists hidden Running Now items too, dimmed, with Unhide.
+    var showHiddenRunning = false
 
     @ObservationIgnored private let launchctl = LaunchctlService()
     @ObservationIgnored let plists: PlistStore
@@ -38,7 +50,12 @@ final class AgentStore {
     @ObservationIgnored private var lastBackfill: Date?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var previousRuns: [String: (runs: Int?, code: Int?)] = [:]
-    @ObservationIgnored private let defaults = UserDefaults.standard
+    @ObservationIgnored let defaults = UserDefaults.standard
+    @ObservationIgnored var isScanningProcesses = false
+    /// Items the user already confirmed once; they are not asked again.
+    @ObservationIgnored var confirmedStops: Set<String> = []
+    @ObservationIgnored var notifiedBrowsers: Set<String> = []
+    @ObservationIgnored var demoRunningLoaded = false
     /// Demo mode shows sample routines for screenshots and never touches launchd.
     @ObservationIgnored let isDemo: Bool
 
@@ -78,6 +95,7 @@ final class AgentStore {
     /// Sidebar selection for the Today overview, which is not a routine.
     static let todayID = "telltale.today"
     static let loginItemsID = "telltale.login-items"
+    static let runningNowID = "telltale.running-now"
 
     var isTodaySelected: Bool { selection == nil || selection == Self.todayID }
 
@@ -108,7 +126,7 @@ final class AgentStore {
     }
 
     private var selectionExists: Bool {
-        guard let selection, selection != Self.todayID, selection != Self.loginItemsID else { return true }
+        guard let selection, selection != Self.todayID, selection != Self.loginItemsID, selection != Self.runningNowID else { return true }
         return items.contains { $0.id == selection } || cronJobs.contains { $0.id == selection } || systemRoutines.contains { $0.id == selection }
     }
 
@@ -155,6 +173,7 @@ final class AgentStore {
             }
             systemRoutines = showSystem ? DemoData.systemRoutines : []
             #endif
+            await refreshRunningNow()
             lastRefresh = .now
             if !selectionExists { selection = Self.todayID }
             return
@@ -191,6 +210,7 @@ final class AgentStore {
         if freshCron != cronJobs { cronJobs = freshCron }
         let freshSystem = await system
         if freshSystem != systemRoutines { systemRoutines = freshSystem }
+        await refreshRunningNow()
         lastRefresh = .now
         if !selectionExists { selection = Self.todayID }
         backfillHistoryIfDue()
@@ -200,6 +220,7 @@ final class AgentStore {
     /// Fixed data for snapshot tests and previews.
     func setPreviewItems(_ preview: [AgentItem]) { items = preview }
     func setPreviewHistory(_ preview: [String: [RunRecord]]) { history = preview }
+    func setPreviewRunning(_ preview: RunningSnapshot) { running = preview }
     #endif
 
     // MARK: History
@@ -381,3 +402,159 @@ final class AgentStore {
         }
     }
 }
+
+// MARK: Running Now
+
+extension AgentStore {
+    /// Settings > Running Now: how long a terminal or agent job runs before it shows up.
+    var longJobMinutes: Int {
+        get { access(keyPath: \.longJobMinutes); return defaults.object(forKey: "longJobMinutes") as? Int ?? 60 }
+        set { withMutation(keyPath: \.longJobMinutes) { defaults.set(newValue, forKey: "longJobMinutes") } }
+    }
+
+    /// A warning on the menu bar icon when a headless browser is left running.
+    var warnAboutBrowsers: Bool {
+        get { access(keyPath: \.warnAboutBrowsers); return defaults.object(forKey: "warnAboutBrowsers") as? Bool ?? true }
+        set { withMutation(keyPath: \.warnAboutBrowsers) { defaults.set(newValue, forKey: "warnAboutBrowsers") } }
+    }
+
+    /// Off by default: a notification for the same condition as the menu bar warning.
+    var notifyAboutBrowsers: Bool {
+        get { access(keyPath: \.notifyAboutBrowsers); return defaults.bool(forKey: "notifyAboutBrowsers") }
+        set { withMutation(keyPath: \.notifyAboutBrowsers) { defaults.set(newValue, forKey: "notifyAboutBrowsers") } }
+    }
+
+    /// What the user hid, by `RunningItem.hideKey`, remembered across launches.
+    var hiddenRunningKeys: Set<String> {
+        get { access(keyPath: \.hiddenRunningKeys); return Set(defaults.stringArray(forKey: "hiddenRunning") ?? []) }
+        set { withMutation(keyPath: \.hiddenRunningKeys) { defaults.set(newValue.sorted(), forKey: "hiddenRunning") } }
+    }
+
+    func isHidden(_ item: RunningItem) -> Bool { hiddenRunningKeys.contains(item.hideKey) }
+    func hide(_ item: RunningItem) { hiddenRunningKeys.insert(item.hideKey) }
+    func unhide(_ item: RunningItem) { hiddenRunningKeys.remove(item.hideKey) }
+
+    /// Everything the user has not hidden.
+    var unhiddenRunning: RunningSnapshot {
+        let hidden = hiddenRunningKeys
+        return hidden.isEmpty ? running : running.filtered { !hidden.contains($0.hideKey) }
+    }
+
+    /// What the section lists: hidden items too while Show Hidden is on.
+    var visibleRunning: RunningSnapshot { showHiddenRunning ? running : unhiddenRunning }
+    var hiddenRunningCount: Int { running.all.count - unhiddenRunning.all.count }
+
+    /// The sidebar badge: what was left behind, and headless browsers worth a look. Not every process.
+    var runningBadgeCount: Int { unhiddenRunning.attentionCount }
+
+    var showsBrowserWarning: Bool { warnAboutBrowsers && !unhiddenRunning.warnings.isEmpty }
+
+    /// Lists servers, headless browsers and long jobs, off the main actor. Demo mode never reads real processes.
+    func refreshRunningNow() async {
+        if isDemo {
+            #if DEBUG
+            if !demoRunningLoaded {
+                demoRunningLoaded = true
+                running = DemoData.running
+            }
+            #endif
+            return
+        }
+        guard !isScanningProcesses else { return }
+        isScanningProcesses = true
+        defer { isScanningProcesses = false }
+        var routines: [Int32: String] = [:]
+        for item in items { if let pid = item.status.pid { routines[Int32(pid)] = item.definition.displayName } }
+        for routine in systemRoutines { if let pid = routine.status?.pid { routines[Int32(pid)] = routine.definition.displayName } }
+        let fresh = await ProcessScanner.scan(routines: routines, longJobThreshold: TimeInterval(longJobMinutes * 60))
+        let ids = Set(fresh.all.map(\.id))
+        ignoredStop.formIntersection(ids)
+        confirmedStops = confirmedStops.filter { $0.hasPrefix("group:") || ids.contains($0) }
+        let hidden = hiddenRunningKeys
+        notifyAboutBrowsers(in: fresh.filtered { !hidden.contains($0.hideKey) })
+        if fresh != running { running = fresh }
+    }
+
+    /// Asks once per item; after that, Stop acts right away.
+    func requestStop(_ item: RunningItem) {
+        guard item.canStop else { return }
+        if confirmedStops.contains(item.id) {
+            Task { await stop(item) }
+        } else {
+            pendingStop = item
+        }
+    }
+
+    /// Asks once per project folder, then stops every process in it that Telltale may stop.
+    func requestStop(_ group: RunningGroup) {
+        guard !group.stoppable.isEmpty else { return }
+        if confirmedStops.contains(group.id) {
+            Task { await stop(group.stoppable) }
+        } else {
+            pendingGroupStop = group
+        }
+    }
+
+    func confirmStop(_ group: RunningGroup) async {
+        confirmedStops.insert(group.id)
+        await stop(group.stoppable)
+    }
+
+    func stop(_ item: RunningItem, force: Bool = false) async {
+        await stop([item], force: force)
+    }
+
+    /// SIGTERM to each, then waits up to 5 seconds. A process that is still there offers Force Stop (SIGKILL).
+    func stop(_ items: [RunningItem], force: Bool = false) async {
+        let targets = items.filter(\.canStop)
+        guard !targets.isEmpty else { return }
+        let ids = Set(targets.map(\.id))
+        confirmedStops.formUnion(ids)
+        if isDemo {
+            running = running.removing(ids)
+            return
+        }
+        stopping.formUnion(ids)
+        defer { stopping.subtract(ids) }
+        var signalled: [RunningItem] = []
+        for item in targets {
+            do {
+                try await ProcessSignaller.signal(item, force ? SIGKILL : SIGTERM)
+                signalled.append(item)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+        var alive = signalled
+        for _ in 0..<20 where !alive.isEmpty {
+            try? await Task.sleep(for: .milliseconds(250))
+            var still: [RunningItem] = []
+            for item in alive where await ProcessSignaller.isAlive(item) { still.append(item) }
+            alive = still
+        }
+        let aliveIDs = Set(alive.map(\.id))
+        let gone = Set(signalled.map(\.id)).subtracting(aliveIDs)
+        // Still listed; their rows now offer Force Stop.
+        ignoredStop.formUnion(aliveIDs)
+        ignoredStop.subtract(gone)
+        if !gone.isEmpty || signalled.count < targets.count {
+            running = running.removing(gone)
+            await refreshRunningNow()
+        }
+    }
+
+    private func notifyAboutBrowsers(in fresh: RunningSnapshot) {
+        guard notifyAboutBrowsers else { return }
+        for item in fresh.warnings where notifiedBrowsers.insert(item.id).inserted {
+            let content = UNMutableNotificationContent()
+            content.title = "A headless browser is still running"
+            let age = RunningFormat.age(item.elapsed)
+            content.body = item.holdsDisplaySleep
+                ? "\(item.title) has been up for \(age) and keeps the display awake."
+                : "\(item.title) has been up for \(age)."
+            content.userInfo = ["selection": Self.runningNowID]
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "browser-\(item.id)", content: content, trigger: nil))
+        }
+    }
+}
+

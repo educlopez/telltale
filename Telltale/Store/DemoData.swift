@@ -119,6 +119,60 @@ nonisolated enum DemoData {
         ]
     }()
 
+    // MARK: Running Now
+
+    /// Sample servers, a headless browser and a long job. Demo mode never lists or signals real processes.
+    static var running: RunningSnapshot {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let start = Int(Date.now.timeIntervalSince1970)
+        func item(_ category: RunningItem.Category, pid: Int32, name: String, command: String, directory: String?,
+                  minutes: Double, cpu: Double, starter: Starter) -> RunningItem {
+            RunningItem(category: category, pid: pid, startTime: start - Int(minutes * 60), name: name, command: command,
+                        executable: "/usr/local/bin/\(name)", directory: directory, elapsed: minutes * 60, cpu: cpu,
+                        starter: starter, canStop: true)
+        }
+        var vite = item(.server, pid: 51730, name: "node", command: "node node_modules/.bin/vite", directory: "\(home)/Developer/shop",
+                        minutes: 47, cpu: 0.4, starter: .claudeCode)
+        vite.ports = [5173]
+        vite.kind = .vite
+        var next = item(.server, pid: 30001, name: "node", command: "node node_modules/.bin/next dev", directory: "\(home)/Developer/blog",
+                        minutes: 190, cpu: 1.2, starter: .terminal("Terminal"))
+        next.ports = [3000]
+        next.kind = .next
+        var browser = item(.browser, pid: 61822, name: "Google Chrome for Testing",
+                           command: "Google Chrome for Testing --headless=new --remote-debugging-pipe",
+                           directory: "\(home)/Developer/shop", minutes: 124, cpu: 18.6, starter: .claudeCode)
+        browser.tool = .playwright
+        browser.helperCount = 9
+        browser.holdsDisplaySleep = true
+        // A second process in the shop folder, so the project shows as one group.
+        var api = item(.server, pid: 51744, name: "node", command: "node server/index.js --watch", directory: "\(home)/Developer/shop",
+                       minutes: 46, cpu: 0.2, starter: .claudeCode)
+        api.ports = [4000]
+        api.kind = .node
+        // What an agent forgot: its session ended two days ago and the server is still up.
+        var preview = item(.server, pid: 20480, name: "Python", command: "Python -m http.server 8000", directory: "\(home)/Developer/landing-preview",
+                           minutes: 2 * 24 * 60 + 75, cpu: 0, starter: .unknown)
+        preview.ports = [8000]
+        preview.kind = .pythonHTTP
+        preview.isLeftBehind = true
+        let watch = item(.job, pid: 44120, name: "npm", command: "npm run watch", directory: "\(home)/Developer/design-tokens",
+                         minutes: 312, cpu: 2.3, starter: .terminal("Ghostty"))
+        var pipe = item(.job, pid: 47012, name: "head", command: "head -40", directory: "\(home)/Developer/shop",
+                        minutes: 95, cpu: 0, starter: .unknown)
+        pipe.isLeftBehind = true
+        var telemetry = item(.helper, pid: 38810, name: "node", command: "node next/dist/telemetry/detached-flush.js dev",
+                             directory: "\(home)/Developer/blog", minutes: 3 * 24 * 60, cpu: 0, starter: .unknown)
+        telemetry.helperRole = .telemetry
+        telemetry.ports = [25001]
+        telemetry.isLeftBehind = true
+        var mcp = item(.helper, pid: 39120, name: "node", command: "node codegraph.js serve --mcp --path ~/Developer/shop",
+                       directory: "\(home)/Developer/shop", minutes: 26 * 60, cpu: 0.1, starter: .unknown)
+        mcp.helperRole = .mcpServer
+        mcp.isLeftBehind = true
+        return RunningSnapshot(servers: [preview, next, api, vite], browsers: [browser], jobs: [pipe, watch], others: [telemetry, mcp])
+    }
+
     static let systemRoutines: [SystemRoutine] = [
         SystemRoutine(definition: AgentDefinition(label: "com.example.printer-helper", plistURL: URL(fileURLWithPath: "/Library/LaunchAgents/com.example.printer-helper.plist"),
                                                   program: "/bin/ls", arguments: ["/bin/ls"], triggers: Triggers(runAtLoad: true, keepAlive: true)),
