@@ -28,6 +28,17 @@ struct MainWindow: View {
                 RunningNowView(store: store)
             } else if store.selection == AgentStore.loginItemsID {
                 LoginItemsView(store: store)
+            } else if store.selection == AgentStore.activityID {
+                ActivityView(store: store)
+            } else if store.selection == AgentStore.worktreesID {
+                WorktreesView(store: store)
+            } else if store.selection == AgentStore.shellID {
+                ShellStartupView(store: store)
+            } else if let tool = store.selectedAgentTool {
+                AgentToolView(tool: tool)
+                    .id(tool.id)
+            } else if store.selection?.hasPrefix(SectionID.agentPrefix) == true {
+                AgentToolPlaceholder(isScanning: !store.footprintScanned)
             } else if let item = store.selectedItem {
                 AgentDetailView(store: store, item: item)
                     .id(item.id)
@@ -79,6 +90,10 @@ struct MainWindow: View {
                 .badge(store.runningBadgeCount)
                     .tag(AgentStore.runningNowID)
                     .help(store.unhiddenRunning.headline)
+                Label("Activity", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                    .badge(store.activityToday.count)
+                    .tag(AgentStore.activityID)
+                    .help("What changed on this Mac")
             }
             ForEach(store.groups(matching: query), id: \.origin) { group in
                 Section(group.origin.title) {
@@ -94,6 +109,27 @@ struct MainWindow: View {
                 Section("Cron") {
                     ForEach(cron) { job in
                         CronRow(job: job).tag(job.id)
+                    }
+                }
+            }
+            let tools = agentTools(matching: query)
+            if !tools.isEmpty || (query.isEmpty && store.footprintScanned) {
+                Section("Agents") {
+                    ForEach(tools) { tool in
+                        AgentToolRow(tool: tool)
+                            .tag(SectionID.agentTool(tool.id))
+                            .contextMenu {
+                                Button("Reveal in Finder", systemImage: "folder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: tool.home)])
+                                }
+                            }
+                    }
+                    if query.isEmpty {
+                        SidebarTile(title: "Worktrees", subtitle: worktreeSubtitle, symbol: "arrow.triangle.branch", tint: .purple)
+                            .badge(store.leftOverWorktrees.count)
+                            .tag(AgentStore.worktreesID)
+                        SidebarTile(title: "Shell Startup", subtitle: "Lines tools added to ~/.zshrc", symbol: "apple.terminal.fill", tint: .gray)
+                            .tag(AgentStore.shellID)
                     }
                 }
             }
@@ -131,7 +167,7 @@ struct MainWindow: View {
         .overlay {
             if store.items.isEmpty && store.lastRefresh != nil {
                 ContentUnavailableView("No Routines", systemImage: "sun.horizon", description: Text("Nothing in ~/Library/LaunchAgents yet."))
-            } else if !query.isEmpty && store.groups(matching: query).isEmpty && store.cronJobs(matching: query).isEmpty && store.systemRoutines(matching: query).isEmpty {
+            } else if !query.isEmpty && store.groups(matching: query).isEmpty && store.cronJobs(matching: query).isEmpty && store.systemRoutines(matching: query).isEmpty && agentTools(matching: query).isEmpty {
                 ContentUnavailableView.search(text: query)
             }
         }
@@ -146,7 +182,7 @@ struct MainWindow: View {
             }
             ToolbarItem {
                 Button {
-                    Task { await store.refresh() }
+                    Task { await store.refreshAll() }
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                         .symbolEffect(.rotate, value: store.lastRefresh)
@@ -156,6 +192,19 @@ struct MainWindow: View {
             }
         }
         .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 380)
+    }
+
+    private func agentTools(matching query: String) -> [AgentTool] {
+        store.agentTools.filter { tool in
+            query.isEmpty || tool.name.localizedCaseInsensitiveContains(query) || tool.items.contains { $0.name.localizedCaseInsensitiveContains(query) }
+        }
+    }
+
+    private var worktreeSubtitle: String {
+        let reclaimable = store.reclaimableKilobytes
+        if reclaimable > 0 { return "\(WorktreeFormat.size(reclaimable)) reclaimable" }
+        let count = store.worktrees.count
+        return count == 0 ? "Git worktrees in your code folders" : (count == 1 ? "1 worktree" : "\(count) worktrees")
     }
 
     private var sidebarFooter: some View {
@@ -210,5 +259,28 @@ struct AgentContextMenu: View {
                 store.pendingDeletion = item
             }
         }
+    }
+}
+
+/// A sidebar row for a section: a tile, a title and a one-line description.
+struct SidebarTile: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 10) {
+            GlyphTile(symbol: symbol, tint: tint, size: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).lineLimit(1)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .contentTransition(.interpolate)
+            }
+        }
+        .padding(.vertical, 3)
     }
 }

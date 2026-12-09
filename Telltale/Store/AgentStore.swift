@@ -38,6 +38,23 @@ final class AgentStore {
     var pendingGroupStop: RunningGroup?
     /// Lists hidden Running Now items too, dimmed, with Unhide.
     var showHiddenRunning = false
+    /// Coding agents found on disk, and what each one set up.
+    private(set) var agentTools: [AgentTool] = []
+    private(set) var footprintScanned = false
+    /// Linked git worktrees under the code folders.
+    private(set) var worktrees: [Worktree] = []
+    /// Kilobytes on disk per worktree path, measured off the main actor and kept between scans.
+    private(set) var worktreeSizes: [String: Int64] = [:]
+    private(set) var measuringWorktrees: Set<String> = []
+    private(set) var isScanningWorktrees = false
+    private(set) var lastWorktreeScan: Date?
+    private(set) var removingWorktrees: Set<String> = []
+    /// The worktree waiting for the user to confirm Remove Worktree.
+    var pendingWorktreeRemoval: Worktree?
+    /// Shell startup files and the lines tools added to them.
+    private(set) var shellFiles: [ShellFile] = []
+    /// What changed on the Mac's automation surface, newest first.
+    private(set) var activity: [ActivityEvent] = []
 
     @ObservationIgnored private let launchctl = LaunchctlService()
     @ObservationIgnored let plists: PlistStore
@@ -56,6 +73,11 @@ final class AgentStore {
     @ObservationIgnored var confirmedStops: Set<String> = []
     @ObservationIgnored var notifiedBrowsers: Set<String> = []
     @ObservationIgnored var demoRunningLoaded = false
+    @ObservationIgnored let activityStore: ActivityStore
+    @ObservationIgnored var activityLoaded = false
+    @ObservationIgnored var lastFootprintScan: Date?
+    @ObservationIgnored var isScanningFootprint = false
+    @ObservationIgnored var isMeasuringWorktrees = false
     /// Demo mode shows sample routines for screenshots and never touches launchd.
     @ObservationIgnored let isDemo: Bool
 
@@ -63,10 +85,12 @@ final class AgentStore {
         plists: PlistStore = PlistStore(),
         history: HistoryStore = HistoryStore(),
         logDirectory: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/Telltale"),
+        activity: ActivityStore = ActivityStore(),
         isDemo: Bool = ProcessInfo.processInfo.arguments.contains("--demo")
     ) {
         self.plists = plists
         self.historyStore = history
+        self.activityStore = activity
         self.logDirectory = logDirectory
         self.isDemo = isDemo
     }
@@ -93,9 +117,15 @@ final class AgentStore {
 
 
     /// Sidebar selection for the Today overview, which is not a routine.
-    static let todayID = "telltale.today"
-    static let loginItemsID = "telltale.login-items"
-    static let runningNowID = "telltale.running-now"
+    static let todayID = SectionID.today
+    static let loginItemsID = SectionID.loginItems
+    static let runningNowID = SectionID.runningNow
+    static let activityID = SectionID.activity
+    static let worktreesID = SectionID.worktrees
+    static let shellID = SectionID.shell
+
+    /// True while the app hosts the unit tests, so it never polls or writes on its own during a test run.
+    static let isHostingTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     var isTodaySelected: Bool { selection == nil || selection == Self.todayID }
 
@@ -126,7 +156,7 @@ final class AgentStore {
     }
 
     private var selectionExists: Bool {
-        guard let selection, selection != Self.todayID, selection != Self.loginItemsID, selection != Self.runningNowID else { return true }
+        guard let selection, !SectionID.isSection(selection) else { return true }
         return items.contains { $0.id == selection } || cronJobs.contains { $0.id == selection } || systemRoutines.contains { $0.id == selection }
     }
 
@@ -172,6 +202,15 @@ final class AgentStore {
                 cronJobs = DemoData.cronJobs
             }
             systemRoutines = showSystem ? DemoData.systemRoutines : []
+            if !footprintScanned {
+                footprintScanned = true
+                agentTools = DemoData.agentTools
+                worktrees = DemoData.worktrees
+                worktreeSizes = DemoData.worktreeSizes
+                lastWorktreeScan = .now
+                shellFiles = DemoData.shellFiles
+                activity = DemoData.activity
+            }
             #endif
             await refreshRunningNow()
             lastRefresh = .now
@@ -214,6 +253,8 @@ final class AgentStore {
         lastRefresh = .now
         if !selectionExists { selection = Self.todayID }
         backfillHistoryIfDue()
+        await recordRoutineActivity()
+        scanFootprintIfDue()
     }
 
     #if DEBUG
@@ -283,8 +324,10 @@ final class AgentStore {
         isLoadingBackgroundItems = true
         defer { isLoadingBackgroundItems = false }
         do {
-            backgroundItems = try await BackgroundItemReader.read()
+            let items = try await BackgroundItemReader.read()
+            backgroundItems = items
             backgroundItemsError = nil
+            await recordActivity(.loginItems) { ActivityPrint.loginItems(items) }
         } catch {
             backgroundItemsError = error.localizedDescription
         }
@@ -554,6 +597,207 @@ extension AgentStore {
                 : "\(item.title) has been up for \(age)."
             content.userInfo = ["selection": Self.runningNowID]
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "browser-\(item.id)", content: content, trigger: nil))
+        }
+    }
+}
+
+// MARK: Agent footprint, worktrees, shell files and activity
+
+extension AgentStore {
+    /// Settings > Agents: the folders Telltale looks in for git worktrees.
+    var codeFolders: [String] {
+        get {
+            access(keyPath: \.codeFolders)
+            return defaults.stringArray(forKey: "codeFolders") ?? [FileManager.default.homeDirectoryForCurrentUser.appending(path: "Developer").path]
+        }
+        set { withMutation(keyPath: \.codeFolders) { defaults.set(newValue, forKey: "codeFolders") } }
+    }
+
+    /// Off by default: a notification when an agent adds an MCP server.
+    var notifyNewMCPServers: Bool {
+        get { access(keyPath: \.notifyNewMCPServers); return defaults.bool(forKey: "notifyNewMCPServers") }
+        set { withMutation(keyPath: \.notifyNewMCPServers) { defaults.set(newValue, forKey: "notifyNewMCPServers") } }
+    }
+
+    /// On by default: hooks run code on every prompt or tool call, so a new one is worth knowing about.
+    var notifyNewHooks: Bool {
+        get { access(keyPath: \.notifyNewHooks); return defaults.object(forKey: "notifyNewHooks") as? Bool ?? true }
+        set { withMutation(keyPath: \.notifyNewHooks) { defaults.set(newValue, forKey: "notifyNewHooks") } }
+    }
+
+    /// On by default: a new routine in ~/Library/LaunchAgents or /Library.
+    var notifyNewLaunchAgents: Bool {
+        get { access(keyPath: \.notifyNewLaunchAgents); return defaults.object(forKey: "notifyNewLaunchAgents") as? Bool ?? true }
+        set { withMutation(keyPath: \.notifyNewLaunchAgents) { defaults.set(newValue, forKey: "notifyNewLaunchAgents") } }
+    }
+
+    var wantsAnyNotification: Bool { notifyOnFailure || notifyAboutBrowsers || notifyNewMCPServers || notifyNewHooks || notifyNewLaunchAgents }
+
+    var selectedAgentTool: AgentTool? {
+        guard let selection, selection.hasPrefix(SectionID.agentPrefix) else { return nil }
+        return agentTools.first { SectionID.agentTool($0.id) == selection }
+    }
+
+    /// Worktrees flagged as probably left over.
+    var leftOverWorktrees: [Worktree] { worktrees.filter { $0.isLeftOver() } }
+
+    /// What removing the left-over worktrees that can be removed would free, in kilobytes.
+    var reclaimableKilobytes: Int64 {
+        leftOverWorktrees.filter(\.canRemove).compactMap { worktreeSizes[$0.path] }.reduce(0, +)
+    }
+
+    /// Changes found since the start of today.
+    var activityToday: [ActivityEvent] {
+        let start = Calendar.current.startOfDay(for: .now)
+        return activity.filter { $0.date >= start && $0.change != .started }
+    }
+
+    /// The toolbar's Refresh: everything, including the slower footprint and worktree scans.
+    func refreshAll() async {
+        lastFootprintScan = nil
+        await refresh()
+        await refreshWorktrees()
+    }
+
+    /// Agents and shell files every 5 minutes, worktrees every 15, both in the background.
+    func scanFootprintIfDue() {
+        guard !isDemo else { return }
+        if lastFootprintScan.map({ Date.now.timeIntervalSince($0) > 5 * 60 }) ?? true {
+            Task { await refreshFootprint() }
+        }
+        if lastWorktreeScan.map({ Date.now.timeIntervalSince($0) > 15 * 60 }) ?? true {
+            Task { await refreshWorktrees() }
+        }
+    }
+
+    /// Reads agent configs and shell startup files off the main actor. Never writes to them.
+    func refreshFootprint() async {
+        guard !isDemo, !isScanningFootprint else { return }
+        isScanningFootprint = true
+        defer { isScanningFootprint = false }
+        lastFootprintScan = .now
+        async let tools = FootprintScanner.scan()
+        async let shell = ShellStartupReader.read()
+        let (freshTools, freshShell) = await (tools, shell)
+        if freshTools != agentTools { agentTools = freshTools }
+        if freshShell != shellFiles { shellFiles = freshShell }
+        footprintScanned = true
+        await recordActivity(.agents) { ActivityPrint.agents(freshTools) }
+        await recordActivity(.shell) { ActivityPrint.shell(freshShell) }
+    }
+
+    /// Finds worktrees under the code folders, then measures the ones not measured yet.
+    func refreshWorktrees() async {
+        guard !isDemo, !isScanningWorktrees else { return }
+        isScanningWorktrees = true
+        defer { isScanningWorktrees = false }
+        let fresh = await WorktreeScanner.scan(roots: codeFolders)
+        lastWorktreeScan = .now
+        if fresh != worktrees { worktrees = fresh }
+        await recordActivity(.worktrees) { ActivityPrint.worktrees(fresh) }
+        measureWorktrees()
+    }
+
+    /// `du -sk` for each worktree without a size yet, two at a time, off the main actor.
+    func measureWorktrees(force: Bool = false) {
+        guard !isDemo, !isMeasuringWorktrees else { return }
+        let pending = worktrees.filter { !$0.isMissing && (force || worktreeSizes[$0.path] == nil) }.map(\.path)
+        guard !pending.isEmpty else { return }
+        isMeasuringWorktrees = true
+        measuringWorktrees.formUnion(pending)
+        Task {
+            defer { isMeasuringWorktrees = false }
+            for pair in stride(from: 0, to: pending.count, by: 2).map({ Array(pending[$0..<min($0 + 2, pending.count)]) }) {
+                await withTaskGroup(of: (String, Int64?).self) { group in
+                    for path in pair { group.addTask { (path, await WorktreeScanner.size(of: path)) } }
+                    for await (path, size) in group {
+                        if let size { worktreeSizes[path] = size }
+                        measuringWorktrees.remove(path)
+                    }
+                }
+            }
+        }
+    }
+
+    func requestRemove(_ worktree: Worktree) {
+        guard worktree.canRemove else { return }
+        pendingWorktreeRemoval = worktree
+    }
+
+    /// Removes a clean worktree with git and prunes. Never with --force.
+    func removeWorktree(_ worktree: Worktree) async {
+        guard worktree.canRemove else { return }
+        if isDemo {
+            worktrees.removeAll { $0.path == worktree.path }
+            return
+        }
+        removingWorktrees.insert(worktree.path)
+        defer { removingWorktrees.remove(worktree.path) }
+        do {
+            try await WorktreeScanner.remove(path: worktree.path, repository: worktree.repository)
+            worktrees.removeAll { $0.path == worktree.path }
+            worktreeSizes[worktree.path] = nil
+            let remaining = worktrees
+            await recordActivity(.worktrees) { ActivityPrint.worktrees(remaining) }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: Activity
+
+    func recordRoutineActivity() async {
+        guard !isDemo else { return }
+        if !activityLoaded {
+            activityLoaded = true
+            activity = await activityStore.loadEvents()
+        }
+        let routines = items, cron = cronJobs, system = systemRoutines, wantsSystem = showSystem
+        await recordActivity(.routines) { ActivityPrint.routines(routines) }
+        await recordActivity(.cron) { ActivityPrint.cron(cron) }
+        if wantsSystem { await recordActivity(.systemRoutines) { ActivityPrint.systemRoutines(system) } }
+    }
+
+    /// Fingerprints a source off the main actor and adds what changed to the feed.
+    func recordActivity(_ source: ActivitySource, _ build: @escaping @Sendable () -> [String: ActivityPrint]) async {
+        guard !isDemo else { return }
+        guard let result = try? await activityStore.record(source, build) else { return }
+        if !result.new.isEmpty {
+            activity = result.all
+            notifyAboutActivity(result.new)
+        }
+    }
+
+    private func notifyAboutActivity(_ events: [ActivityEvent]) {
+        let wanted = events.filter { event in
+            guard event.change == .added else { return false }
+            switch event.category {
+            case .mcpServer: return notifyNewMCPServers
+            case .hook: return notifyNewHooks
+            case .routine, .systemRoutine: return notifyNewLaunchAgents
+            default: return false
+            }
+        }
+        guard !wanted.isEmpty else { return }
+        // A burst, such as a plugin that brings five hooks, is one notification.
+        if wanted.count > 3 {
+            let content = UNMutableNotificationContent()
+            content.title = "\(wanted.count) new hooks, MCP servers or routines"
+            content.body = wanted.prefix(4).map(\.title).joined(separator: ", ") + "…"
+            content.userInfo = ["selection": Self.activityID]
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "activity-\(UUID().uuidString)", content: content, trigger: nil))
+            return
+        }
+        for event in wanted {
+            let content = UNMutableNotificationContent()
+            switch event.category {
+            case .mcpServer: content.title = "New MCP server: \(event.title)"
+            case .hook: content.title = "New hook: \(event.title)"
+            default: content.title = "New routine: \(event.title)"
+            }
+            content.body = event.detail.map { "Added in \($0)." } ?? "Added just now."
+            content.userInfo = ["selection": event.target ?? Self.activityID]
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "activity-\(event.id.uuidString)", content: content, trigger: nil))
         }
     }
 }

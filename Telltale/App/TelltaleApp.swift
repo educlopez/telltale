@@ -13,8 +13,10 @@ struct TelltaleApp: App {
         Window("Telltale", id: "main") {
             MainWindow(store: store)
                 .task {
+                    // As the host of the unit tests, the app stays idle: no polling, no activity log written.
+                    guard !AgentStore.isHostingTests else { return }
                     store.startPolling()
-                    if store.notifyOnFailure && !store.isDemo { await store.requestNotificationPermission() }
+                    if store.wantsAnyNotification && !store.isDemo { await store.requestNotificationPermission() }
                 }
         }
         .defaultSize(width: 1060, height: 760)
@@ -33,7 +35,7 @@ struct TelltaleApp: App {
 
         MenuBarExtra {
             MenuBarView(store: store, updater: updater)
-                .task { store.startPolling() }
+                .task { if !AgentStore.isHostingTests { store.startPolling() } }
         } label: {
             MenuBarLabel(attention: store.attentionCount, browserWarning: store.showsBrowserWarning)
         }

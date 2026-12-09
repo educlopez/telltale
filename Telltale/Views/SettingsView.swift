@@ -10,6 +10,9 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape") {
                 GeneralSettings(store: store, updater: updater)
             }
+            Tab("Agents", systemImage: "cpu") {
+                AgentsSettings(store: store)
+            }
             Tab("About", systemImage: "info.circle") {
                 AboutSettings()
             }
@@ -98,6 +101,64 @@ private struct GeneralSettings: View {
     }
 }
 
+private struct AgentsSettings: View {
+    @Bindable var store: AgentStore
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(store.codeFolders, id: \.self) { folder in
+                    HStack {
+                        Label(WorktreeFormat.path(folder), systemImage: "folder")
+                        Spacer()
+                        Button {
+                            store.codeFolders.removeAll { $0 == folder }
+                        } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(WorktreeFormat.path(folder))")
+                        .help("Stop looking in this folder")
+                    }
+                }
+                Button("Add Folder…") { addFolder() }
+            } header: {
+                Text("Code Folders")
+            } footer: {
+                Text("Telltale looks for git worktrees in these folders, up to four levels deep. It skips node_modules, Library and hidden folders.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Notify me about new hooks", isOn: $store.notifyNewHooks)
+                Toggle("Notify me about new routines", isOn: $store.notifyNewLaunchAgents)
+                Toggle("Notify me about new MCP servers", isOn: $store.notifyNewMCPServers)
+            } header: {
+                Text("Activity")
+            } footer: {
+                Text("When an agent or an installer adds one, Telltale tells you on its next check.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .onChange(of: store.notifyNewHooks || store.notifyNewLaunchAgents || store.notifyNewMCPServers) { _, enabled in
+                if enabled { Task { await store.requestNotificationPermission() } }
+            }
+        }
+        .formStyle(.grouped)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func addFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Add"
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+        guard panel.runModal() == .OK, let url = panel.url, !store.codeFolders.contains(url.path) else { return }
+        store.codeFolders.append(url.path)
+        Task { await store.refreshWorktrees() }
+    }
+}
+
 private struct AboutSettings: View {
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -110,7 +171,7 @@ private struct AboutSettings: View {
                 .frame(width: 96, height: 96)
             Text("Telltale").font(.title2.weight(.semibold))
             Text("Version \(version)").foregroundStyle(.secondary)
-            Text("See and manage the launchd routines on your Mac.")
+            Text("See and manage the routines on your Mac, and what your coding agents set up.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Link("github.com/educlopez/telltale", destination: URL(string: "https://github.com/educlopez/telltale")!)
