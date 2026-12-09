@@ -57,6 +57,24 @@ private struct GeneralSettings: View {
                 }
             }
             Section {
+                Picker("Show jobs running longer than", selection: $store.longJobMinutes) {
+                    Text("30 minutes").tag(30)
+                    Text("1 hour").tag(60)
+                    Text("2 hours").tag(120)
+                    Text("4 hours").tag(240)
+                }
+                Toggle(isOn: $store.warnAboutBrowsers) {
+                    Text("Warn about headless browsers in the menu bar")
+                    Text("When one has been up for 30 minutes or keeps the display awake.")
+                }
+                Toggle("Notify me about headless browsers", isOn: $store.notifyAboutBrowsers)
+                    .onChange(of: store.notifyAboutBrowsers) { _, enabled in
+                        if enabled { Task { await store.requestNotificationPermission() } }
+                    }
+            } header: {
+                Text("Running Now")
+            }
+            Section {
                 Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
                 LabeledContent("Updates") {
                     CheckForUpdatesButton(updater: updater)

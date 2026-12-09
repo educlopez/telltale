@@ -48,8 +48,17 @@ struct SnapshotTests {
     }
 
     @Test func menuBar() throws {
-        let store = AgentStore()
+        let store = AgentStore(isDemo: true)
         store.setPreviewItems(DemoData.items)
-        try render(MenuBarView(store: store, updater: Updater(start: false)).background(.background), size: CGSize(width: 320, height: 450), name: "menu-bar")
+        store.setPreviewRunning(DemoData.running)
+        try render(MenuBarView(store: store, updater: Updater(start: false)).background(.background), size: CGSize(width: 320, height: 500), name: "menu-bar")
+    }
+
+    @Test func runningNow() throws {
+        let store = AgentStore(isDemo: true)
+        store.setPreviewRunning(DemoData.running)
+        try render(RunningNowView(store: store, refreshesItself: false), size: CGSize(width: 760, height: 980), name: "running-now")
+        let empty = AgentStore(isDemo: true)
+        try render(RunningNowView(store: empty, refreshesItself: false), size: CGSize(width: 760, height: 560), name: "running-now-empty")
     }
 }

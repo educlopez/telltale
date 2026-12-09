@@ -31,6 +31,14 @@ struct MenuBarView: View {
                 }
                 .padding(.horizontal, 6)
             }
+            if !store.unhiddenRunning.isEmpty {
+                RunningNowLine(running: store.unhiddenRunning, warns: store.showsBrowserWarning) {
+                    store.selection = AgentStore.runningNowID
+                    open()
+                }
+                .padding(.horizontal, 6)
+                .padding(.top, 4)
+            }
             Divider().padding(.vertical, 6).padding(.horizontal, 12)
             footer
         }
@@ -120,6 +128,45 @@ private struct MenuRow: View {
         default:
             return item.nextRun.map { $0.formatted(.relative(presentation: .named)) } ?? item.health.title
         }
+    }
+}
+
+/// “Running now: 3 servers · 1 headless browser”, which opens the Running Now section.
+private struct RunningNowLine: View {
+    let running: RunningSnapshot
+    let warns: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: warns ? "exclamationmark.triangle.fill" : "waveform.path.ecg")
+                    .foregroundStyle(warns ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .frame(width: 24)
+                    .contentTransition(.symbolEffect(.replace))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Running now")
+                    Text(running.headline)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.interpolate)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(.primary.opacity(hovering ? 0.08 : 0), in: .rect(cornerRadius: 8, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel(warns ? "Running now: \(running.headline). A headless browser was left running." : "Running now: \(running.headline)")
     }
 }
 

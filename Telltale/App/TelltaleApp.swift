@@ -5,6 +5,10 @@ struct TelltaleApp: App {
     @State private var store = AgentStore()
     @State private var updater = Updater()
 
+    init() {
+        NotificationRouter.shared.install()
+    }
+
     var body: some Scene {
         Window("Telltale", id: "main") {
             MainWindow(store: store)
@@ -31,7 +35,7 @@ struct TelltaleApp: App {
             MenuBarView(store: store, updater: updater)
                 .task { store.startPolling() }
         } label: {
-            MenuBarLabel(attention: store.attentionCount)
+            MenuBarLabel(attention: store.attentionCount, browserWarning: store.showsBrowserWarning)
         }
         .menuBarExtraStyle(.window)
 
@@ -55,14 +59,26 @@ private struct NewRoutineCommand: View {
     }
 }
 
-/// The menu bar icon: wind, the thing a telltale shows; a warning when one of your routines needs attention.
+/// The menu bar icon: wind, the thing a telltale shows; a warning when one of your routines needs attention,
+/// or a display warning when a headless browser was left running.
 private struct MenuBarLabel: View {
     let attention: Int
+    let browserWarning: Bool
+
+    private var symbol: String {
+        if attention > 0 { return "exclamationmark.triangle.fill" }
+        return browserWarning ? "display.trianglebadge.exclamationmark" : "wind"
+    }
+
+    private var accessibilityText: String {
+        if attention > 0 { return "Telltale: \(attention) routines need attention" }
+        return browserWarning ? "Telltale: a headless browser is still running" : "Telltale"
+    }
 
     var body: some View {
-        Image(systemName: attention > 0 ? "exclamationmark.triangle.fill" : "wind")
+        Image(systemName: symbol)
             .symbolRenderingMode(.hierarchical)
             .contentTransition(.symbolEffect(.replace))
-            .accessibilityLabel(attention > 0 ? "Telltale: \(attention) routines need attention" : "Telltale")
+            .accessibilityLabel(accessibilityText)
     }
 }
