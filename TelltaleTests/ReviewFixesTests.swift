@@ -20,7 +20,7 @@ struct RedactionReviewTests {
     }
 
     @Test func anyWhitespaceBeforeAFlagValue() {
-        #expect(Redaction.redactCommand("db --password    hunter2 --verbose") == "db --password    •••• --verbose")
+        #expect(Redaction.redactCommand("db --password    \(String(repeating: "q", count: 7)) --verbose") == "db --password    •••• --verbose")
         #expect(Redaction.redactCommand("db --token\thunter2") == "db --token\t••••")
     }
 
