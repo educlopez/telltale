@@ -168,7 +168,7 @@ extension AgentStore {
                 if demo {
                     #if DEBUG
                     try await Task.sleep(for: .seconds(1))
-                    reply = DemoData.aiReply(kind)
+                    reply = DemoData.aiReply(kind, firstEntry: entries.first?.id ?? "r1")
                     #else
                     throw AIError.notEnabled
                     #endif
@@ -198,14 +198,14 @@ extension DemoData {
     "program": null, "schedule": {"calendar": [{"minute": 30, "hour": 7, "day": null, "weekday": 1, "month": null}], "intervalSeconds": null, "runAtLoad": false}}
     """
 
-    static func aiReply(_ kind: AIRequest.Kind) -> String {
+    static func aiReply(_ kind: AIRequest.Kind, firstEntry: String = "r1") -> String {
         switch kind {
         case .explain:
             "This routine downloads last month’s invoices from your accounts into ~/Documents/Invoices.\n\nIt runs on the first day of every month at 9:00. If the Mac is asleep then, launchd runs it when the Mac wakes."
         case .diagnose:
             "**Likely cause:** the script exits with code 1 because it can’t find `node`. launchd starts it with a minimal PATH, so tools from Homebrew aren’t found.\n\n**Suggested fix:** use the full path to node in the script, or add a PATH to the plist:\n\n```xml\n<key>EnvironmentVariables</key>\n<dict>\n  <key>PATH</key>\n  <string>/opt/homebrew/bin:/usr/bin:/bin</string>\n</dict>\n```"
         case .cleanUp:
-            #"{"suggestions": [{"id": "routine:com.example.sync-notes", "title": "Turn off this routine", "reason": "It has failed on every run this week."}]}"#
+            #"{"suggestions": [{"id": "\#(firstEntry)", "title": "Turn off this routine", "reason": "It has failed on every run this week."}]}"#
         }
     }
 }
