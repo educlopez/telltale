@@ -1,0 +1,766 @@
+---
+import Icon from "../components/Icon.astro";
+import "../styles/global.css";
+
+const download = "https://github.com/educlopez/telltale/releases/latest";
+const repo = "https://github.com/educlopez/telltale";
+const releases = `${repo}/releases`;
+const issues = `${repo}/issues`;
+const skill = `${repo}/tree/main/skills/launchd-routines`;
+const title = "Telltale: the telltale signs of everything running on your Mac";
+const description =
+  "A native Mac app that shows every routine, schedule and background job on your Mac, explains what failed and why, and lets you fix it. Free and open source.";
+
+// Glossy tiles come from the glyph sheet: c = column 0-5, r = row 0-2.
+// Sheet: r0 chat doc drive calendar inbox download / r1 sync mail photo chart note fork / r2 sparkle send checklist hammer server music
+const heroGt = [
+  { c: 0, r: 1, s: 1.5, x: "-11%", y: "6%", rot: "-8deg", d: "0s" },
+  { c: 3, r: 0, s: 1.55, x: "102%", y: "42%", rot: "8deg", d: "-2s" },
+  { c: 0, r: 2, s: 1.5, x: "-8%", y: "52%", rot: "7deg", d: "-1s" },
+  { c: 3, r: 1, s: 1.25, x: "-3%", y: "78%", rot: "-6deg", d: "-3s" },
+  { c: 2, r: 0, s: 1.35, x: "93%", y: "78%", rot: "6deg", d: "-1.5s" },
+] as const;
+const heroGhost = [
+  { icon: "clock", size: 44, x: "-13%", y: "40%", rot: "-10deg", d: "-2s" },
+  { icon: "timeline", size: 46, x: "17%", y: "91%", rot: "0deg", d: "-4s" },
+  { icon: "keyboard", size: 52, x: "103%", y: "12%", rot: "8deg", d: "-1s" },
+  { icon: "window", size: 50, x: "99%", y: "64%", rot: "-6deg", d: "-3s" },
+  { icon: "bolt", size: 38, x: "88%", y: "-4%", rot: "10deg", d: "-5s" },
+] as const;
+
+type Cluster = { gt?: [number, number]; icon?: string; tint?: string };
+const features: {
+  id: string;
+  cluster: Cluster[];
+  title: string;
+  p1: string;
+  p2: string;
+  panels: { src: string; w: number; alt: string; mt?: number; al?: string }[];
+}[] = [
+  {
+    id: "today",
+    cluster: [{ gt: [0, 3] }, { gt: [1, 3] }, { gt: [2, 2] }],
+    title: "Your whole day, on one line.",
+    p1: "Every run your routines have today sits on a 24-hour timeline, one lane per routine. A sun moves along the now line, so you see what already ran and what comes next.",
+    p2: "Above it, four tiles count your routines, the ones running, the runs left today and the ones that need attention.",
+    panels: [
+      { src: "timeline", w: 688, alt: "A 24-hour timeline with one lane per routine and a sun on the now line." },
+      { src: "stats", w: 688, mt: -22, alt: "Four tiles: 6 routines, 1 running, 43 runs left today, 1 needs attention." },
+    ],
+  },
+  {
+    id: "health",
+    cluster: [{ gt: [0, 4] }, { gt: [1, 0] }, { gt: [2, 2] }],
+    title: "Know why it failed, in plain English.",
+    p1: "Every routine shows one state: OK, Running, Failed, Broken or Off. A failure comes with its exit code explained, so 78 reads as a path that no longer exists.",
+    p2: "Next to it you get the last run, the schedule in words, the files it uses and the logs as they are written. Run it now, stop it or turn it off from there.",
+    panels: [
+      { src: "routines", w: 348, al: "start", alt: "A list of routines with their next run. One shows Failed (1) and one shows Running." },
+      { src: "exit-code", w: 468, al: "end", mt: -70, alt: "Exit code 78 for Tidy downloads: launchd cannot start the program. Usually a path that no longer exists." },
+    ],
+  },
+  {
+    id: "schedule",
+    cluster: [{ icon: "clock", tint: "#ff8a4c" }, { gt: [0, 3] }],
+    title: "Change the schedule, not the XML.",
+    p1: "Pick times and weekday buttons, a repeat interval, or at login. The preview shows the next three runs before you save.",
+    p2: "Telltale changes only the schedule. It backs up the current plist first and reloads the routine for you.",
+    panels: [
+      { src: "app-editor", w: 400, al: "end", alt: "The Edit Schedule sheet: at set times, 08:00, Monday to Friday selected, and a preview of the next three runs." },
+      { src: "days", w: 328, al: "start", mt: -120, alt: "Weekdays at 8:00, with the buttons from Monday to Friday selected." },
+    ],
+  },
+  {
+    id: "menubar",
+    cluster: [{ gt: [2, 1] }, { icon: "bell", tint: "#f43f5e" }],
+    title: "In your menu bar, quietly.",
+    p1: "Click the icon for a mini timeline of today and every routine with its next run. Open the window with Cmd+O when you want more.",
+    p2: "When a routine fails, a notification tells you which one and why.",
+    panels: [{ src: "menubar", w: 368, alt: "The menu bar panel: a mini timeline, six routines with their next run, one failed, one running, one off." }],
+  },
+];
+
+const dims: Record<string, [number, number]> = {
+  timeline: [1376, 484], stats: [1376, 356], routines: [696, 570], "exit-code": [936, 396],
+  "app-editor": [1040, 1120], days: [656, 280], menubar: [736, 928],
+};
+
+const integ = {
+  agents: ["Claude Code", "Codex", "Cursor"],
+  more: [
+    { icon: "clock", tint: "#3b82f6", label: "Cron jobs" },
+    { icon: "list", tint: "#14b8a6", label: "Login items" },
+    { icon: "cpu", tint: "#8b5cf6", label: "System agents" },
+  ],
+};
+
+// Keyboard rows. w = relative width; on = highlighted; sm = small label.
+type Key = { l?: string; w?: number; on?: boolean; sm?: string; icon?: string };
+const k = (l: string, w = 1, on = false): Key => ({ l, w, on });
+const keyRows: Key[][] = [
+  [{ sm: "esc", w: 1.5 }, ...["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"].map((f) => ({ sm: f, w: 1 })), { sm: "", w: 1.5 }],
+  [..."`1234567890-=".split("").map((c) => k(c)), { sm: "delete", w: 2 }],
+  [{ sm: "tab", w: 1.5 }, ..."QWERTYUIOP[]".split("").map((c) => k(c, 1, c === "R" || c === "E" || c === "O")), k("\\", 1.5)],
+  [{ sm: "caps", w: 1.8 }, ..."ASDFGHJKL;'".split("").map((c) => k(c)), { sm: "return", w: 2.2 }],
+  [{ icon: "upArrow", sm: "shift", w: 2.4, on: true }, ..."ZXCVBNM".split("").map((c) => k(c)), k(",", 1, true), k("."), k("/"), { icon: "upArrow", sm: "shift", w: 2.6, on: true }],
+  [{ sm: "fn", w: 1 }, { sm: "ctrl", w: 1 }, { sm: "opt", w: 1 }, { icon: "command", sm: "cmd", w: 1.4, on: true }, { w: 5.2 }, { icon: "command", sm: "cmd", w: 1.4, on: true }, { sm: "opt", w: 1 }, { sm: "", w: 2 }],
+];
+
+const shortcuts = [
+  { icon: "refresh", label: "Refresh", keys: ["cmd", "R"] },
+  { icon: "play", label: "Run now", keys: ["shift", "cmd", "R"] },
+  { icon: "pencil", label: "Edit schedule", keys: ["cmd", "E"] },
+  { icon: "window", label: "Open window", keys: ["cmd", "O"] },
+  { icon: "sliders", label: "Settings", keys: ["cmd", ","] },
+] as const;
+
+const soon = [
+  { icon: "server", tint: "#22c55e", title: "Running now", body: "Dev servers on forgotten ports, headless browsers that never closed, long jobs. Who started each one, and a button to stop it." },
+  { icon: "branch", tint: "#6366f1", title: "Agent footprint", body: "What Claude Code, Codex and Cursor set up: MCP servers, skills, hooks, worktrees left behind and the space they take." },
+  { icon: "history", tint: "#0ea5e9", title: "Activity feed", body: "What changed and when, with a notification when it happens." },
+  { icon: "sparkle", tint: "#a855f7", title: "Local AI", body: "Uses the AI tools you already have, on your Mac, to explain a routine, diagnose a failure or write one from a sentence. Nothing changes without your OK." },
+  { icon: "calendar", tint: "#f59e0b", title: "Every kind of routine", body: "Create routines, see each run’s history, and find cron jobs, login items and system agents in the same place." },
+] as const;
+
+const support = [
+  { icon: "book", tint: "#3b82f6", title: "Docs", body: "The README covers install, the first open and how Telltale reads your routines.", link: "Read the README", href: repo },
+  { icon: "tag", tint: "#ff8a4c", title: "Release notes", body: "What changed in each version, with the download for every release.", link: "See releases", href: releases },
+  { icon: "alert", tint: "#ef4444", title: "Report an issue", body: "Found a bug or a routine Telltale gets wrong? Tell us on GitHub.", link: "Open an issue", href: issues },
+] as const;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://telltale.educalvolopez.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://telltale.educalvolopez.com/" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content="https://telltale.educalvolopez.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:video" content="https://telltale.educalvolopez.com/og.mp4" />
+    <meta property="og:video:type" content="video/mp4" />
+    <meta property="og:video:width" content="1200" />
+    <meta property="og:video:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://telltale.educalvolopez.com/og.png" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0d0f" media="(prefers-color-scheme: dark)" />
+  </head>
+  <body>
+    <header class="nav wrap" id="top">
+      <a class="brand" href="/" aria-label="Telltale home">
+        <span class="wordmark">Telltale</span>
+      </a>
+      <nav class="pills" aria-label="Sections">
+        <a class="pill on" href="#top" aria-current="page"><img src="/images/icon.png" width="20" height="20" alt="" />Telltale</a>
+        <a class="pill" href="#features">Features</a>
+        <a class="pill" href="#shortcuts">Shortcuts</a>
+        <a class="pill" href="#next">What’s next</a>
+      </nav>
+      <div class="right">
+        <a class="txt" href={releases}>Releases</a>
+        <a class="txt dl" href={download}>Download</a>
+        <a class="gh" href={repo} aria-label="Telltale on GitHub"><Icon name="github" size={20} /></a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero wrap">
+        <div class="stage">
+          <div class="desktop" aria-hidden="true">
+            <div class="menubar">
+              <span><b>Telltale</b></span>
+              <span class="clock" data-clock></span>
+            </div>
+            <div class="sky-sun"></div>
+            <img class="shot" src="/images/app-today.png" alt="" />
+          </div>
+          {heroGt.map((f) => (
+            <span class="float" style={`left:${f.x};top:${f.y};--r:${f.rot};animation-delay:${f.d}`} aria-hidden="true">
+              <span class="gt" style={`--c:${f.c};--r:${f.r};--s:${f.s}`}></span>
+            </span>
+          ))}
+          {heroGhost.map((f) => (
+            <span class="float ghost" style={`left:${f.x};top:${f.y};--r:${f.rot};animation-delay:${f.d}`} aria-hidden="true">
+              <Icon name={f.icon} size={f.size} />
+            </span>
+          ))}
+          <img class="app-icon" src="/images/icon.png" width="190" height="190" alt="Telltale app icon" />
+        </div>
+
+        <h1>Telltale <span class="ver">1.1</span></h1>
+        <p class="tagline">The telltale signs of everything running on your Mac.</p>
+        <p class="sub">
+          Scheduled jobs, background tasks and the things your AI agents set up, in one native app. See what runs, what failed and why, and fix it.
+        </p>
+        <div class="cta">
+          <a class="btn btn-primary" href={download}><Icon name="download" size={18} />Download for Mac</a>
+          <a class="btn btn-secondary" href={repo}><Icon name="github" size={18} />View on GitHub</a>
+        </div>
+        <p class="req">Free and open source · Requires macOS 26 Tahoe</p>
+        <a class="newpill" href={releases}>
+          <img src="/images/app-today.png" width="34" height="25" alt="" />
+          <span>1.1 now available</span>
+          <Icon name="arrowRight" size={14} />
+        </a>
+      </section>
+
+      <section id="features" class="features wrap">
+        {features.map((f) => (
+          <article class="feature" id={f.id}>
+            <div class="copy reveal">
+              <div class="cluster" aria-hidden="true">
+                {f.cluster.map((c, i) => (
+                  c.gt ? (
+                    <span class="gt" style={`--c:${c.gt[0] === undefined ? 0 : c.gt[1]};--r:${c.gt[0]};--s:1.45;--i:${i}`}></span>
+                  ) : (
+                    <span class="tile lg" style={`--tint:${c.tint};--i:${i}`}><Icon name={c.icon as any} size={34} /></span>
+                  )
+                ))}
+              </div>
+              <h2>{f.title}</h2>
+              <p>{f.p1}</p>
+              <p>{f.p2}</p>
+            </div>
+            <div class={`stackbox reveal sb-${f.id}`}>
+              {f.panels.map((p) => (
+                <img
+                  class={p.src === "app-editor" ? "panel win" : "panel"}
+                  src={p.src === "app-editor" ? "/images/app-editor.png" : `/images/panels/${p.src}.png`}
+                  alt={p.alt}
+                  width={dims[p.src][0]}
+                  height={dims[p.src][1]}
+                  loading="lazy"
+                  style={`--w:${p.w}px;--mt:${p.mt ?? 0}px;--al:${p.al ?? "center"}`}
+                />
+              ))}
+              {f.id === "menubar" && (
+                <div class="toast" aria-hidden="true">
+                  <img src="/images/icon.png" width="34" height="34" alt="" />
+                  <div>
+                    <b>Tidy downloads failed</b>
+                    <span>Exit code 78. Usually a path that no longer exists.</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section id="works" class="works wrap">
+        <div class="sec-head reveal">
+          <p class="eyebrow">Works with</p>
+          <h2>Works with what runs your Mac.</h2>
+          <p class="lede">launchd today. The rest of what runs in the background is next.</p>
+        </div>
+        <div class="int-grid">
+          <article class="int tint-orange reveal">
+            <div class="int-art" aria-hidden="true">
+              <span class="gt fade" style="--c:3;--r:0;--s:1.4"></span>
+              <span class="gt fade" style="--c:1;--r:0;--s:1.4"></span>
+              <span class="tile lg front" style="--tint:#ff8a4c"><Icon name="terminal" size={34} /></span>
+            </div>
+            <span class="badge live">Live today</span>
+            <h3>launchd</h3>
+            <p>Every launchd routine on your Mac, with its health, schedule in words, next runs and logs.</p>
+          </article>
+          <article class="int tint-violet reveal">
+            <div class="int-art" aria-hidden="true">
+              <span class="gt fade" style="--c:0;--r:2;--s:1.4"></span>
+              <span class="tile lg front" style="--tint:#8b5cf6"><Icon name="sparkle" size={34} /></span>
+              <span class="gt fade" style="--c:3;--r:2;--s:1.4"></span>
+            </div>
+            <span class="badge">Coming soon</span>
+            <h3>Your AI agents</h3>
+            <p>See what they set up: MCP servers, skills, hooks and leftover worktrees.</p>
+            <ul class="chips">
+              {integ.agents.map((a) => <li>{a}</li>)}
+            </ul>
+          </article>
+          <article class="int wide reveal">
+            <ul class="trio" aria-label="Kinds of routine coming soon">
+              {integ.more.map((m) => (
+                <li>
+                  <span class="tile lg" style={`--tint:${m.tint}`}><Icon name={m.icon as any} size={34} /></span>
+                  <span>{m.label}</span>
+                </li>
+              ))}
+            </ul>
+            <div class="wide-copy">
+              <span class="badge">Coming soon</span>
+              <p>Cron jobs, login items and system agents, in the same list as your launchd routines.</p>
+            </div>
+          </article>
+          <a class="int small link reveal" href={skill}>
+            <span class="tile lg" style="--tint:#14b8a6"><Icon name="book" size={32} /></span>
+            <div>
+              <p>Teach your coding agent to set up routines properly, with the Telltale agent skill.</p>
+              <b>View the skill <Icon name="arrowUpRight" size={16} /></b>
+            </div>
+          </a>
+          <a class="int small link reveal" href={issues}>
+            <span class="tile lg" style="--tint:#ff8a4c"><Icon name="bolt" size={32} /></span>
+            <div>
+              <p>Want Telltale to show something else on your Mac?</p>
+              <b>Request a feature <Icon name="arrowUpRight" size={16} /></b>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section id="shortcuts" class="keys">
+        <div class="wrap">
+          <div class="sec-head reveal">
+            <p class="eyebrow">Keyboard shortcuts</p>
+            <h2>Press the right keys.</h2>
+            <p class="lede">Refresh, run, edit and open without reaching for the mouse.</p>
+          </div>
+          <div class="kb-wrap reveal">
+            <div class="kb" aria-hidden="true">
+              {keyRows.map((row, ri) => (
+                <div class={`krow ${ri === 0 ? "fn" : ""}`}>
+                  {row.map((key) => (
+                    <span class={`key ${key.on ? "on" : ""} ${key.l ? "" : "mod"}`} style={`flex-grow:${key.w ?? 1}`}>
+                      {key.icon === "command" && <Icon name="command" size={16} />}
+                      {key.icon === "upArrow" && <Icon name="upArrow" size={14} />}
+                      {key.l ?? ""}
+                      {key.sm && <small>{key.sm}</small>}
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div class="hud" aria-hidden="true">
+              <span class="tile" style="--tint:#f9634f"><Icon name="play" size={22} /></span>
+              <div>
+                <b>Backup photos</b>
+                <span>Running now</span>
+              </div>
+            </div>
+          </div>
+          <ul class="sc-grid">
+            {shortcuts.map((s) => (
+              <li class="reveal">
+                <Icon name={s.icon} size={24} />
+                <span class="lbl">{s.label}</span>
+                <span class="combo">
+                  {s.keys.map((key) => (
+                    <kbd>
+                      {key === "cmd" ? <Icon name="command" size={14} label="Command" /> : key === "shift" ? <Icon name="upArrow" size={14} label="Shift" /> : key}
+                    </kbd>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section id="next" class="next">
+        <div class="wrap">
+          <div class="sec-head reveal">
+            <p class="eyebrow">What’s next</p>
+            <h2>Not just schedules.</h2>
+            <p class="lede">AI agents install background jobs, start servers and change your setup, and nobody remembers what they left. Telltale is growing to show all of it.</p>
+          </div>
+          <div class="grid">
+            {soon.map((s) => (
+              <article class="card soon reveal">
+                <div class="row">
+                  <span class="tile" style={`--tint:${s.tint}`}><Icon name={s.icon} size={24} /></span>
+                  <span class="badge">Coming soon</span>
+                </div>
+                <h3>{s.title}</h3>
+                <p>{s.body}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="catalogue" class="cat wrap">
+        <div class="sec-head reveal">
+          <p class="eyebrow">Details</p>
+          <h2>A catalogue of small things.</h2>
+        </div>
+        <div class="bento">
+          <article class="bc big reveal">
+            <h3>Exit codes in plain English.</h3>
+            <p>No more looking up what 78 or 127 means. Telltale says what happened and what usually causes it.</p>
+            <img src="/images/panels/exit-code.png" width="468" height="198" alt="Exit code 78 for Tidy downloads: launchd cannot start the program. Usually a path that no longer exists." loading="lazy" />
+          </article>
+          <article class="bc glyphs reveal">
+            <div>
+              <h3>Icons that guess the job.</h3>
+              <p>Each routine gets an icon that fits what it does.</p>
+            </div>
+            <img src="/images/panels/glyphs.png" width="518" height="244" alt="Eighteen glossy routine icons: messages, documents, drives, calendars, mail, charts and more." loading="lazy" />
+          </article>
+          <article class="bc reveal">
+            <h3>The next three runs.</h3>
+            <ul class="mini" aria-hidden="true">
+              <li>Thu 10 Dec · 08:00</li>
+              <li>Fri 11 Dec · 08:00</li>
+              <li>Mon 14 Dec · 08:00</li>
+            </ul>
+          </article>
+          <article class="bc reveal">
+            <h3>Logs, as they are written.</h3>
+            <pre class="log" aria-hidden="true">08:00:01  started
+08:00:03  syncing
+08:00:07  exited 0</pre>
+          </article>
+          <article class="bc reveal">
+            <span class="tile" style="--tint:#14b8a6"><Icon name="archive" size={24} /></span>
+            <h3>A backup before every change.</h3>
+            <p>The old plist is saved before a schedule changes.</p>
+          </article>
+          <article class="bc reveal">
+            <div class="switch" aria-hidden="true"><i></i></div>
+            <h3>Off stays off.</h3>
+            <p>A routine you turn off stays off after a restart.</p>
+          </article>
+          <article class="bc mac reveal">
+            <img src="/images/icon.png" width="96" height="96" alt="" loading="lazy" />
+            <h3>Made for Mac.</h3>
+            <p class="sub2">Built for macOS 26 Tahoe.</p>
+            <p>Native Swift and SwiftUI, with Liquid Glass, SF Symbols, the menu bar and a layered icon. It looks and behaves like the apps that came with your Mac.</p>
+          </article>
+          <article class="bc reveal">
+            <span class="tile" style="--tint:#6366f1"><Icon name="bolt" size={24} /></span>
+            <h3>No account.</h3>
+            <p>Free. Open it and it works.</p>
+          </article>
+          <article class="bc reveal">
+            <span class="tile" style="--tint:#22c55e"><Icon name="shield" size={24} /></span>
+            <h3>Signed updates.</h3>
+            <p>Sparkle installs only updates signed with Telltale’s key.</p>
+          </article>
+          <article class="bc reveal">
+            <span class="tile" style="--tint:#52525b"><Icon name="github" size={24} /></span>
+            <h3>Open source.</h3>
+            <p>MIT licensed. Read every line.</p>
+          </article>
+          <article class="bc reveal">
+            <span class="tile" style="--tint:#0ea5e9"><Icon name="cpu" size={24} /></span>
+            <h3>Low CPU.</h3>
+            <p>It checks every 30 seconds and stays out of the way.</p>
+          </article>
+          <article class="bc reveal">
+            <div class="glass" aria-hidden="true"><i></i><i></i></div>
+            <h3>Liquid Glass.</h3>
+            <p>The macOS 26 look, everywhere.</p>
+          </article>
+          <article class="bc reveal">
+            <div class="ld" aria-hidden="true"><i></i><i></i></div>
+            <h3>Light and dark.</h3>
+            <p>It follows your Mac’s appearance.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="mac-sec">
+        <div class="wrap">
+          <div class="sec-head reveal">
+            <p class="eyebrow">Design</p>
+            <h2>Crafted for macOS.</h2>
+          </div>
+        </div>
+        <div class="laptop reveal">
+          <div class="lid">
+            <div class="screen">
+              <div class="menubar" aria-hidden="true"><span><b>Telltale</b></span><span class="notch"></span><span class="clock" data-clock></span></div>
+              <div class="sky-sun" aria-hidden="true"></div>
+              <img src="/images/app-detail.png" alt="Telltale on a MacBook: a failed routine with its exit code explained, schedule, next runs and file paths." loading="lazy" />
+            </div>
+          </div>
+          <div class="base"></div>
+        </div>
+      </section>
+
+      <section class="final wrap reveal">
+        <img src="/images/icon.png" width="128" height="128" alt="" loading="lazy" />
+        <h2>Know what your Mac is doing.</h2>
+        <div class="cta">
+          <a class="btn btn-primary" href={download}><Icon name="download" size={18} />Download for Mac</a>
+          <a class="btn btn-secondary" href={repo}><Icon name="github" size={18} />Star on GitHub</a>
+        </div>
+        <p class="req">Free and open source · Requires macOS 26 Tahoe</p>
+        <p class="req">Not notarized yet. The first time, open it from System Settings → Privacy &amp; Security → Open Anyway.</p>
+      </section>
+
+      <section class="support wrap">
+        <div class="sec-head reveal">
+          <p class="eyebrow">Support</p>
+          <h2>Questions, bugs, ideas.</h2>
+          <p class="lede">Telltale is a small open source project. The fastest way to reach it is GitHub.</p>
+        </div>
+        <div class="sup-grid">
+          {support.map((s) => (
+            <a class="sup reveal" href={s.href}>
+              <span class="tile lg" style={`--tint:${s.tint}`}><Icon name={s.icon} size={32} /></span>
+              <h3>{s.title}</h3>
+              <p>{s.body}</p>
+              <b>{s.link} <Icon name="arrowUpRight" size={15} /></b>
+            </a>
+          ))}
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>Made by <a href="https://educalvolopez.com">Eduardo Calvo</a>. MIT License.</p>
+      <p><a href={repo}>GitHub</a> · <a href={releases}>Release notes</a> · <a href={issues}>Issues</a></p>
+    </footer>
+
+    <script>
+      // Live clock in the mock menu bars.
+      const clocks = document.querySelectorAll<HTMLElement>("[data-clock]");
+      const tick = () => {
+        const t = new Date().toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+        clocks.forEach((c) => (c.textContent = t));
+      };
+      tick();
+      setInterval(tick, 30_000);
+
+      // Reveal sections as they scroll into view.
+      const observer = new IntersectionObserver(
+        (entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); observer.unobserve(e.target); } }),
+        { rootMargin: "0px 0px -8% 0px" },
+      );
+      document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
+    </script>
+  </body>
+</html>
+
+<style>
+  /* Nav */
+  .nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 76px; gap: 12px; }
+  .brand { text-decoration: none; justify-self: start; }
+  .wordmark { font-weight: 800; font-size: 19px; letter-spacing: -0.04em; background: var(--dawn); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .pills { display: flex; gap: 4px; padding: 4px; border-radius: 999px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 500; text-decoration: none; color: var(--text-2); transition: background 150ms ease, color 150ms ease; }
+  .pill:hover { color: var(--text); background: var(--bg-soft); }
+  .pill.on { color: var(--text); background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 2px 8px rgba(17, 17, 19, 0.06); padding-left: 8px; }
+  .pill img { border-radius: 6px; }
+  .right { justify-self: end; display: flex; align-items: center; gap: 22px; font-size: 14px; }
+  .txt { color: var(--text-2); text-decoration: none; transition: color 150ms ease; }
+  .txt:hover { color: var(--text); }
+  .gh { display: inline-flex; }
+  a:focus-visible { outline: 3px solid color-mix(in oklab, var(--sun) 60%, transparent); outline-offset: 3px; border-radius: 8px; }
+
+  /* Hero */
+  .hero { text-align: center; padding: 28px 0 100px; }
+  .stage { position: relative; width: min(880px, 100%); margin: 0 auto 40px; padding-bottom: 92px; }
+  .desktop { position: relative; aspect-ratio: 16 / 10; border-radius: 26px; overflow: hidden; background: var(--dawn); box-shadow: 0 30px 80px -20px var(--coral-shadow), 0 0 0 1px rgba(0, 0, 0, 0.04); }
+  .menubar { position: absolute; inset: 0 0 auto; height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; font-size: 12px; font-weight: 500; color: rgba(70, 24, 12, 0.88); background: rgba(255, 255, 255, 0.28); backdrop-filter: blur(12px); z-index: 2; }
+  .menubar b { font-weight: 700; }
+  .sky-sun { position: absolute; width: 34%; aspect-ratio: 1; right: -6%; top: -12%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 244, 200, 0.95) 0%, rgba(255, 226, 140, 0.55) 35%, rgba(255, 200, 100, 0) 70%); animation: glow 8s ease-in-out infinite; }
+  .shot { position: absolute; left: 50%; top: 12%; width: 78%; transform: translateX(-50%); border-radius: 12px; filter: drop-shadow(0 24px 40px rgba(120, 30, 20, 0.35)); }
+  .app-icon { position: absolute; left: 50%; bottom: 0; width: 190px; height: 190px; transform: translateX(-50%); filter: drop-shadow(0 22px 36px var(--coral-shadow)); animation: rise 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both 200ms; }
+  .float { position: absolute; rotate: var(--r); animation: bob 6s ease-in-out infinite; z-index: 3; line-height: 0; }
+
+  h1 { font-size: clamp(64px, 12vw, 132px); font-weight: 800; letter-spacing: -0.055em; line-height: 0.95; }
+  .ver { font-weight: 800; }
+  .tagline { margin-top: 16px; font-size: clamp(21px, 3vw, 30px); font-weight: 650; letter-spacing: -0.02em; }
+  .sub { margin: 14px auto 0; max-width: 40ch; font-size: 19px; color: var(--text-2); }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+  .req { margin-top: 16px; font-size: 14px; color: var(--text-3); }
+  .newpill { display: inline-flex; align-items: center; gap: 10px; margin-top: 28px; height: 40px; padding: 0 16px 0 6px; border-radius: 999px; font-size: 14px; font-weight: 550; text-decoration: none; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 2px 10px rgba(17, 17, 19, 0.05); transition: transform 160ms ease; }
+  .newpill:hover { transform: translateY(-1px); }
+  .newpill img { width: 34px; height: 25px; object-fit: cover; object-position: top left; border-radius: 6px; background: var(--dawn); }
+
+  /* Feature sections */
+  .features { display: grid; gap: 150px; padding: 40px 0 150px; }
+  .feature { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 56px; align-items: center; }
+  .copy { display: grid; gap: 16px; justify-items: start; max-width: 400px; }
+  .copy h2 { font-size: clamp(32px, 4vw, 44px); margin-top: 8px; }
+  .copy p { color: var(--text-2); }
+  .cluster { display: flex; height: 80px; align-items: center; margin-bottom: 4px; }
+  .cluster > * { margin-left: -14px; rotate: calc((var(--i) - 1) * 7deg); position: relative; z-index: calc(3 - var(--i)); }
+  .cluster > :first-child { margin-left: 0; }
+  .cluster :global(.gt) { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.12)); }
+  .stackbox { display: grid; justify-items: center; padding: 36px 24px; border-radius: 30px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line); position: relative; min-height: 360px; align-content: center; overflow: hidden; }
+  .panel { width: min(var(--w), 100%); height: auto; margin-top: var(--mt); justify-self: var(--al); position: relative; z-index: 1; }
+  .panel + .panel { z-index: 2; }
+  .panel.win { border-radius: 18px; }
+  .sb-schedule .panel.win { background: #fff; filter: drop-shadow(0 12px 26px rgba(17, 17, 19, 0.16)); }
+  .toast { position: absolute; z-index: 3; bottom: 56px; right: 16px; width: min(260px, 70%); display: flex; gap: 10px; padding: 12px; border-radius: 18px; background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(16px); box-shadow: 0 14px 34px -8px rgba(17, 17, 19, 0.3), inset 0 0 0 1px rgba(17, 17, 19, 0.06); color: #111113; font-size: 13px; line-height: 1.35; }
+  .toast img { border-radius: 8px; flex: none; }
+  .toast div { display: grid; gap: 2px; }
+  .toast span { color: #5d5d66; }
+
+  /* Works with */
+  .works { padding-bottom: 150px; }
+  .int-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .int { position: relative; display: grid; gap: 10px; align-content: start; justify-items: center; text-align: center; padding: 28px 28px 32px; border-radius: 28px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .int.tint-orange { background: color-mix(in oklab, #ff8a4c 14%, var(--bg)); }
+  .int.tint-violet { background: color-mix(in oklab, #8b5cf6 12%, var(--bg)); }
+  .int h3 { font-size: 26px; font-weight: 750; letter-spacing: -0.03em; }
+  .int p { color: var(--text-2); max-width: 36ch; }
+  .int-art { position: relative; height: 130px; width: 100%; display: grid; place-items: center; }
+  .int-art > * { position: absolute; }
+  .int-art :global(.fade) { opacity: 0.55; filter: saturate(0.8); }
+  .int-art :global(.gt:first-child) { transform: translateX(-80px) rotate(-8deg); }
+  .int-art :global(.gt:last-child) { transform: translateX(80px) rotate(8deg); }
+  .int-art .front { z-index: 2; width: 84px; height: 84px; border-radius: 22px; }
+  .badge.live { color: #15803d; background: color-mix(in oklab, #22c55e 16%, transparent); }
+  .chips { list-style: none; margin: 6px 0 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .chips li { height: 30px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 550; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  .int.wide { grid-column: 1 / -1; grid-template-columns: auto 1fr; gap: 40px; text-align: left; justify-items: start; align-items: center; padding: 28px 36px; }
+  .trio { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; }
+  .trio li { display: grid; justify-items: center; gap: 8px; font-size: 13px; font-weight: 550; color: var(--text-2); }
+  .wide-copy { display: grid; gap: 10px; justify-items: start; }
+  .wide-copy p { color: var(--text); font-size: 19px; max-width: 40ch; }
+  .int.small { grid-template-columns: auto 1fr; text-align: left; justify-items: start; align-items: center; gap: 22px; padding: 26px; text-decoration: none; transition: transform 200ms ease; }
+  .int.small:hover { transform: translateY(-2px); }
+  .int.small div { display: grid; gap: 8px; }
+  .int.small p { color: var(--text); font-size: 16px; }
+  .int.small b { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--rose); }
+
+  /* Keyboard */
+  .keys { background: var(--bg-soft); padding: 130px 0; overflow: hidden; }
+  .kb-wrap { position: relative; width: min(820px, 100%); margin: 0 auto 56px; }
+  .kb { container-type: inline-size; display: grid; gap: 0.7cqw; padding: 1.6cqw; border-radius: 3cqw; background: linear-gradient(180deg, #f1f1f3, #dcdce0); box-shadow: 0 30px 60px -24px rgba(17, 17, 19, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.8); }
+  .krow { display: flex; gap: 0.7cqw; }
+  .key { flex-basis: 0; min-width: 0; height: 5.6cqw; border-radius: 0.9cqw; background: #fff; box-shadow: 0 1px 0 rgba(17, 17, 19, 0.2), inset 0 -1px 0 rgba(17, 17, 19, 0.06); color: #54545c; font-size: 1.9cqw; font-weight: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  .krow.fn .key { height: 3.2cqw; }
+  .key small { font-size: 1.1cqw; font-weight: 500; color: #8c8c96; position: absolute; bottom: 0.5cqw; }
+  .key.mod small { position: static; font-size: 1.15cqw; }
+  .key :global(svg) { width: 2cqw; height: 2cqw; }
+  .key.on { background: linear-gradient(180deg, #ffc46a, #fc8a50); color: #fff; box-shadow: 0 1px 0 #d4572f, 0 6px 14px -4px var(--coral-shadow); }
+  .key.on small { color: rgba(255, 255, 255, 0.9); }
+  .hud { position: absolute; right: -4%; bottom: -14%; display: flex; align-items: center; gap: 12px; padding: 14px 18px 14px 14px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow), 0 24px 40px -16px rgba(17, 17, 19, 0.3), inset 0 0 0 1px var(--line); animation: bob 7s ease-in-out infinite; }
+  .hud div { display: grid; font-size: 14px; line-height: 1.3; }
+  .hud span:not(.tile) { color: var(--text-3); font-size: 13px; }
+  .sc-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+  .sc-grid li { display: grid; justify-items: center; gap: 10px; padding: 24px 12px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); text-align: center; }
+  .sc-grid li > :global(svg) { color: var(--sun); }
+  .lbl { font-size: 15px; font-weight: 600; }
+  .combo { display: inline-flex; gap: 4px; }
+  kbd { min-width: 28px; height: 28px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; font: 600 13px/1 -apple-system, system-ui, sans-serif; color: var(--text); background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 var(--line); }
+
+  /* What's next */
+  .next { padding: 130px 0; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; }
+  .grid .card { grid-column: span 2; }
+  .grid .card:nth-child(n + 4) { grid-column: span 3; }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--line); padding: 28px; display: grid; gap: 12px; align-content: start; }
+  .card h3 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin-top: 6px; }
+  .card p { color: var(--text-2); }
+  .soon .row { display: flex; justify-content: space-between; align-items: center; }
+
+  /* Catalogue */
+  .cat { padding: 130px 0 130px; }
+  .bento { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(210px, auto); gap: 18px; }
+  .bc { display: grid; gap: 8px; align-content: start; padding: 26px; border-radius: 26px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .bc h3 { font-size: 20px; font-weight: 720; letter-spacing: -0.025em; line-height: 1.2; }
+  .bc p { color: var(--text-2); font-size: 15.5px; }
+  .bc.big { grid-column: span 2; grid-row: span 2; grid-template-rows: auto auto 1fr; }
+  .bc img { height: auto; }
+  .bc.big img { width: 100%; max-width: 468px; justify-self: center; align-self: end; margin: 8px 0 -10px; }
+  .bc.glyphs { grid-column: span 2; grid-template-columns: 0.75fr 1.5fr; align-items: center; }
+  .bc.glyphs img { width: 118%; max-width: none; margin: -10px -40px -10px -10px; }
+  .bc.mac { grid-column: span 2; grid-row: span 2; align-content: center; justify-items: center; text-align: center; gap: 12px; background: radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, #ffb752 30%, var(--bg)) 0%, var(--bg-soft) 70%); padding: 40px; }
+  .bc.mac h3 { font-size: clamp(32px, 4vw, 44px); letter-spacing: -0.04em; }
+  .bc.mac .sub2 { font-weight: 650; color: var(--text); }
+  .bc.mac p:last-child { max-width: 42ch; }
+  .bc.mac img { filter: drop-shadow(0 16px 24px var(--coral-shadow)); }
+  .bc > .tile { margin-bottom: 10px; }
+  .mini { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+  .mini li { font-size: 13.5px; font-weight: 550; padding: 7px 12px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+  .mini li:first-child { color: var(--rose); }
+  .log { margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: #17171a; color: #c9c9d1; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; }
+  .switch { width: 52px; height: 32px; border-radius: 999px; background: color-mix(in oklab, var(--text) 16%, var(--bg)); padding: 3px; margin-bottom: 10px; }
+  .switch i { display: block; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25); }
+  .glass { position: relative; width: 64px; height: 52px; margin-bottom: 10px; }
+  .glass i { position: absolute; width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.15)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8), 0 8px 16px -6px rgba(17, 17, 19, 0.25); backdrop-filter: blur(6px); }
+  .glass i:first-child { left: 0; top: 0; background: linear-gradient(135deg, #ffb752, #f9634f); }
+  .glass i:last-child { left: 20px; top: 12px; }
+  .ld { width: 64px; height: 36px; margin-bottom: 16px; display: flex; }
+  .ld i { width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
+  .ld i:first-child { background: #fff; }
+  .ld i:last-child { background: #1b1b1f; margin-left: -8px; }
+
+  /* MacBook */
+  .mac-sec { padding: 40px 0 130px; overflow: hidden; }
+  .mac-sec .sec-head { margin-bottom: 48px; }
+  .laptop { width: min(980px, 100% - 32px); margin: 0 auto; }
+  .lid { padding: 14px 14px 18px; border-radius: 26px 26px 6px 6px; background: linear-gradient(180deg, #2a2a2e, #141416); box-shadow: inset 0 0 0 1.5px #4b4b52; }
+  .screen { position: relative; aspect-ratio: 16 / 10; border-radius: 12px 12px 4px 4px; overflow: hidden; background: var(--dawn); }
+  .screen img { position: absolute; left: 50%; top: 14%; width: 66%; transform: translateX(-50%); filter: drop-shadow(0 24px 40px rgba(120, 30, 20, 0.35)); }
+  .screen .menubar { height: 22px; font-size: 10.5px; padding: 0 12px; }
+  .notch { position: absolute; left: 50%; top: 0; width: 8%; height: 16px; transform: translateX(-50%); background: #0b0b0c; border-radius: 0 0 9px 9px; }
+  .base { width: 112%; margin: 0 -6%; height: 16px; border-radius: 0 0 22px 22px; background: linear-gradient(180deg, #d9d9dd, #b3b3b9); box-shadow: 0 24px 40px -14px rgba(17, 17, 19, 0.35); position: relative; }
+  .base::after { content: ""; position: absolute; left: 50%; top: 0; width: 16%; height: 7px; transform: translateX(-50%); background: #a2a2a8; border-radius: 0 0 10px 10px; }
+
+  /* Final CTA, support */
+  .final { text-align: center; padding: 40px 0 130px; display: grid; justify-items: center; gap: 12px; }
+  .final h2 { margin: 12px 0 6px; }
+  .final .cta { margin-top: 12px; }
+  .final img { filter: drop-shadow(0 18px 30px var(--coral-shadow)); }
+  .final .req { max-width: 56ch; margin-top: 4px; }
+  .support { padding-bottom: 110px; }
+  .sup-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .sup { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 32px 26px; border-radius: 26px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; transition: transform 200ms ease; }
+  .sup:hover { transform: translateY(-3px); }
+  .sup h3 { font-size: 22px; font-weight: 720; letter-spacing: -0.025em; margin-top: 8px; }
+  .sup p { color: var(--text-2); font-size: 15.5px; }
+  .sup b { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--rose); font-size: 15px; }
+
+  footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 28px 0 44px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-3); }
+  footer a { color: var(--text-2); }
+
+  @keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+  @keyframes rise { from { opacity: 0; transform: translate(-50%, 30px) scale(0.92); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+  @keyframes glow { 0%, 100% { opacity: 0.85; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
+
+  @media (max-width: 1000px) {
+    .float { display: none; }
+    .bento { grid-template-columns: repeat(2, 1fr); }
+    .bc.big, .bc.glyphs, .bc.mac { grid-column: 1 / -1; grid-row: auto; }
+    .sc-grid { grid-template-columns: repeat(3, 1fr); }
+    .grid { grid-template-columns: 1fr 1fr; }
+    .grid .card, .grid .card:nth-child(n + 4) { grid-column: auto; }
+  }
+  @media (max-width: 860px) {
+    .nav { grid-template-columns: 1fr auto; padding-inline: 0; }
+    .pills, .txt:not(.dl) { display: none; }
+    .right { gap: 16px; }
+    .feature { grid-template-columns: 1fr; gap: 32px; }
+    .copy { max-width: none; }
+    .features { gap: 100px; padding-bottom: 100px; }
+    .stackbox { padding: 24px 14px; min-height: 0; }
+    .int-grid, .sup-grid { grid-template-columns: 1fr; }
+    .int.wide { grid-template-columns: 1fr; gap: 20px; }
+    .trio { gap: 18px; }
+    .app-icon { width: 120px; height: 120px; }
+    .stage { padding-bottom: 56px; }
+    .keys, .next, .cat { padding-block: 90px; }
+    .hud { right: 0; bottom: -22%; }
+    .kb-wrap { margin-bottom: 80px; }
+    .works { padding-bottom: 100px; }
+  }
+  @media (max-width: 560px) {
+    .sc-grid { grid-template-columns: 1fr 1fr; }
+    .sc-grid li:last-child { grid-column: 1 / -1; }
+    .grid { grid-template-columns: 1fr; }
+    .bento { grid-template-columns: 1fr; }
+    .bc.glyphs { grid-template-columns: 1fr; }
+    .bc.glyphs img { margin: 0; }
+    .sub { font-size: 17px; }
+    .desktop { border-radius: 18px; }
+    .toast { position: relative; top: auto; right: auto; width: 100%; margin-top: 12px; }
+  }
+</style>

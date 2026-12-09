@@ -1,0 +1,14 @@
+# `packages` keeps older pnpm (Vercel defaults) from failing on this file.
+packages:
+  - "."
+
+# Skip packages published less than two days ago.
+minimumReleaseAge: 2880
+
+# Block transitive dependencies from git repos or raw tarball URLs.
+blockExoticSubdeps: true
+
+# Only these packages may run install scripts.
+allowBuilds:
+  esbuild: true
+  sharp: true
