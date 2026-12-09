@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents working on Telltale, a native macOS app (SwiftUI) that shows and manages the launchd agents in `~/Library/LaunchAgents`.
+Guidance for coding agents working on Telltale, a native macOS app (SwiftUI) that shows and manages the launchd agents in `~/Library/LaunchAgents`, and shows (read-only) cron jobs, login items and the system agents and daemons in `/Library`.
 
 ## Build and test
 
@@ -16,17 +16,21 @@ Requirements: macOS 26 or later, Xcode 26 or later, XcodeGen (`brew install xcod
 A change is done when the build has no errors and no warnings, and every test passes. For any UI change, also look at it:
 
 - **Snapshot tests**: `mkdir -p /tmp/telltale-snapshots`, run the tests, then read the PNGs written there. They render with sample data from `DemoData`.
-- **The real window**: run the Debug build with `--demo` (`open build/Build/Products/Debug/Telltale.app --args --demo`). Demo mode shows sample routines and never calls `launchctl`. Capture it with `screencapture -l <window id>`. Quit the app when you are done.
+- **The real window**: run the Debug build with `--demo` (`open -n build/Build/Products/Debug/Telltale.app --args --demo`; `-n` starts a new copy even when an installed Telltale is running). Demo mode shows sample routines, history, cron jobs, login items and system routines. It never calls `launchctl` and never reads the real crontab, login items or `/Library`; New Routine and Delete Routine only change the list in memory. Capture it with `screencapture -l <window id>`. Quit the app when you are done (kill your own PID, not the user's copy). Demo mode shares the user's defaults (`com.educlopez.telltale`): put back `selection` and any setting you changed.
 
-Never run Telltale's actions (run, turn off, edit schedule) against the user's real routines to test a change. Use demo mode or a throwaway agent you created and remove afterwards.
+Never run Telltale's actions (run, turn off, edit schedule, create, delete) against the user's real routines to test a change. Do not run state-changing `launchctl` commands (bootstrap, bootout, enable, disable, kickstart, kill) or write to `~/Library/LaunchAgents`, `/Library` or the crontab. Verify write paths with unit tests that write into a temporary directory (`PlistStore(directory:)`, `HistoryStore(directory:)`, `PlistStore.moveToTrash(_:using:)`), and in demo mode.
 
 ## Layout
 
 ```
 Telltale/
   App/        TelltaleApp: main window, menu bar extra, settings
-  Model/      plist parsing (Agent, Schedule), launchctl output (RuntimeStatus), exit codes, schedule text
-  Services/   Shell (process runner), LaunchctlService, PlistStore (read/write + backups), LogReader
+  Model/      plist parsing (Agent, Schedule), launchctl output (RuntimeStatus), exit codes, schedule text,
+              RoutineDraft (new routine plists, labels), RunHistory (run records, transitions, cap),
+              Cron (crontab parser and schedule), BackgroundItem (sfltool dumpbtm parser)
+  Services/   Shell (process runner), LaunchctlService, PlistStore (read/write/create/trash + backups), LogReader,
+              HistoryStore (actor, JSON per label), SystemLogHistory (launchd exits from `log show`),
+              ReadOnlySources (crontab, login items, /Library agents and daemons)
   Store/      AgentStore (@Observable state and actions), AgentItem (health), DemoData (DEBUG only)
   Views/      SwiftUI views
   Resources/  Telltale.icon (Icon Composer, layered Liquid Glass icon)
@@ -41,7 +45,9 @@ design/       source for the icon layers
 - **Concurrency**: Swift 6 language mode, complete strict concurrency, main actor as the default isolation. Models and services are `nonisolated` and `Sendable`. Anything that runs a process or reads a file is an `@concurrent` function, so it never blocks the main actor.
 - **State**: one `@Observable` store. Views read it; actions go through it.
 - **launchctl**: always through `LaunchctlService`, never with ad hoc `Process` calls in views. Use `bootstrap`/`bootout`/`enable`/`disable`/`kickstart`, not the legacy `load`/`unload`.
-- **Plists**: `PlistStore.save` changes only the trigger keys and backs up the old file first. Keep it that way; never rewrite keys the user did not edit.
+- **Plists**: `PlistStore.save` changes only the trigger keys and backs up the old file first. Keep it that way; never rewrite keys the user did not edit. `PlistStore.create` refuses to overwrite a file, and `moveToTrash` only touches plists directly inside its own folder. `PlistStore.apply(_:to:)` is the one place that writes schedule keys.
+- **Read-only sources**: cron jobs, login items and `/Library` routines are never changed. Login items are read only when the user clicks Show Login Items, never at launch or by themselves: `sfltool dumpbtm` asks for an administrator password.
+- **History**: `RunHistory.transition` turns two polls into a run record; `SystemLogHistory` fills in exact times from the unified log every 15 minutes. Writes go through the `HistoryStore` actor, never on the main actor.
 - **Design**: the app should look like Apple made it.
   - System components first: `Form` with `.formStyle(.grouped)`, `LabeledContent`, `NavigationSplitView`, `ContentUnavailableView`, SF Symbols.
   - Title Case for titles and buttons ("Edit Schedule…", "Run Now"), sentence case for descriptions and toggles.
@@ -51,7 +57,7 @@ design/       source for the icon layers
   - Status never relies on colour alone: every coloured state also has a symbol and text.
 - **No emojis** anywhere: UI, code, comments, commits.
 - **Language**: UI, code, comments and docs in English.
-- **Tests**: Swift Testing (`@Test`, `#expect`). Parsing and plist editing need unit tests; views get snapshot tests.
+- **Tests**: Swift Testing (`@Test`, `#expect`). Parsing and plist editing need unit tests; views get snapshot tests (`SnapshotTests`: schedule editor, New Routine sheet, History section, menu bar).
 
 ## Landing page
 
