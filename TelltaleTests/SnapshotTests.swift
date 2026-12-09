@@ -27,6 +27,26 @@ struct SnapshotTests {
         try render(ScheduleEditor(item: item) { _ in }, size: CGSize(width: 520, height: 560), name: "schedule-editor")
     }
 
+    @Test func newRoutineSheet() throws {
+        let sheet = NewRoutineSheet(
+            takenLabels: [], logDirectory: URL(fileURLWithPath: "/Users/jane/Library/Logs/Telltale"),
+            agentsDirectory: URL(fileURLWithPath: "/Users/jane/Library/LaunchAgents"),
+            name: "Back Up Photos", source: .command, command: "~/bin/backup-photos.sh --quiet",
+            triggers: Triggers(calendar: (1...5).map { CalendarSlot(minute: 30, hour: 7, weekday: $0) })
+        ) { _ in }
+        try render(sheet, size: CGSize(width: 560, height: 720), name: "new-routine")
+        let empty = NewRoutineSheet(takenLabels: [], logDirectory: URL(fileURLWithPath: "/tmp"), agentsDirectory: URL(fileURLWithPath: "/tmp")) { _ in }
+        try render(empty, size: CGSize(width: 560, height: 720), name: "new-routine-empty")
+    }
+
+    @Test func historySection() throws {
+        let records = DemoData.history["com.example.download-invoices"] ?? []
+        let form = Form { HistorySection(records: records) }.formStyle(.grouped)
+        try render(form, size: CGSize(width: 620, height: 620), name: "history")
+        let empty = Form { HistorySection(records: []) }.formStyle(.grouped)
+        try render(empty, size: CGSize(width: 620, height: 260), name: "history-empty")
+    }
+
     @Test func menuBar() throws {
         let store = AgentStore()
         store.setPreviewItems(DemoData.items)

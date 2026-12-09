@@ -15,7 +15,9 @@ struct TelltaleApp: App {
         }
         .defaultSize(width: 1060, height: 760)
         .commands {
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) {
+                NewRoutineCommand(store: store)
+            }
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesButton(updater: updater)
             }
@@ -36,6 +38,20 @@ struct TelltaleApp: App {
         Settings {
             SettingsView(store: store, updater: updater)
         }
+    }
+}
+
+/// File > New Routine…: opens the main window if it is closed, then the sheet.
+private struct NewRoutineCommand: View {
+    let store: AgentStore
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("New Routine…") {
+            openWindow(id: "main")
+            store.isCreatingRoutine = true
+        }
+        .keyboardShortcut("n")
     }
 }
 
