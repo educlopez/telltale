@@ -9,7 +9,7 @@ nonisolated struct ScheduleRule: Identifiable, Equatable, Sendable {
     var minute = 0
 }
 
-enum ScheduleMode: String, CaseIterable, Identifiable {
+nonisolated enum ScheduleMode: String, CaseIterable, Identifiable, Sendable {
     case calendar, interval, loginOnly
     var id: Self { self }
     var title: String {
@@ -19,6 +19,39 @@ enum ScheduleMode: String, CaseIterable, Identifiable {
         case .loginOnly: "At Login"
         }
     }
+}
+
+/// The editable state behind the schedule controls, shared by Edit Schedule and New Routine.
+nonisolated struct ScheduleDraft: Equatable, Sendable {
+    var mode: ScheduleMode
+    var rules: [ScheduleRule]
+    var intervalValue: Int
+    var intervalUnit: Int
+    var runAtLoad: Bool
+    /// The schedule uses days of the month, which the editor cannot show.
+    let isAdvanced: Bool
+
+    init(triggers: Triggers) {
+        let parsed = ScheduleRules.rules(from: triggers.calendar)
+        isAdvanced = parsed == nil
+        rules = (parsed?.isEmpty == false ? parsed : nil) ?? [ScheduleRule()]
+        runAtLoad = triggers.runAtLoad
+        let seconds = triggers.interval ?? 3600
+        let unit = seconds % 3600 == 0 ? 3600 : 60
+        intervalUnit = unit
+        intervalValue = max(1, seconds / unit)
+        mode = !triggers.calendar.isEmpty ? .calendar : triggers.interval != nil ? .interval : triggers.runAtLoad ? .loginOnly : .calendar
+    }
+
+    var triggers: Triggers {
+        switch mode {
+        case .calendar: Triggers(calendar: ScheduleRules.slots(from: rules), runAtLoad: runAtLoad)
+        case .interval: Triggers(interval: intervalValue * intervalUnit, runAtLoad: runAtLoad)
+        case .loginOnly: Triggers(runAtLoad: true)
+        }
+    }
+
+    var isValid: Bool { !(mode == .calendar && rules.isEmpty) && intervalValue > 0 }
 }
 
 nonisolated enum ScheduleRules {
@@ -50,35 +83,12 @@ struct ScheduleEditor: View {
     let item: AgentItem
     let onSave: (Triggers) -> Void
     @Environment(\.dismiss) private var dismiss
-
-    @State private var mode: ScheduleMode
-    @State private var rules: [ScheduleRule]
-    @State private var intervalValue: Int
-    @State private var intervalUnit: Int
-    @State private var runAtLoad: Bool
-    private let isAdvanced: Bool
+    @State private var draft: ScheduleDraft
 
     init(item: AgentItem, onSave: @escaping (Triggers) -> Void) {
         self.item = item
         self.onSave = onSave
-        let triggers = item.definition.triggers
-        let parsed = ScheduleRules.rules(from: triggers.calendar)
-        isAdvanced = parsed == nil
-        _rules = State(initialValue: (parsed?.isEmpty == false ? parsed : nil) ?? [ScheduleRule()])
-        _runAtLoad = State(initialValue: triggers.runAtLoad)
-        let seconds = triggers.interval ?? 3600
-        let unit = seconds % 3600 == 0 ? 3600 : 60
-        _intervalUnit = State(initialValue: unit)
-        _intervalValue = State(initialValue: max(1, seconds / unit))
-        _mode = State(initialValue: !triggers.calendar.isEmpty ? .calendar : triggers.interval != nil ? .interval : triggers.runAtLoad ? .loginOnly : .calendar)
-    }
-
-    private var draft: Triggers {
-        switch mode {
-        case .calendar: Triggers(calendar: ScheduleRules.slots(from: rules), runAtLoad: runAtLoad)
-        case .interval: Triggers(interval: intervalValue * intervalUnit, runAtLoad: runAtLoad)
-        case .loginOnly: Triggers(runAtLoad: true)
-        }
+        _draft = State(initialValue: ScheduleDraft(triggers: item.definition.triggers))
     }
 
     var body: some View {
@@ -94,42 +104,7 @@ struct ScheduleEditor: View {
             .padding([.horizontal, .top], 20)
 
             Form {
-                Section {
-                    Picker("Run", selection: $mode.animation(.smooth)) {
-                        ForEach(ScheduleMode.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-
-                switch mode {
-                case .calendar: calendarSection
-                case .interval: intervalSection
-                case .loginOnly:
-                    Section {
-                        Text("Runs once each time you log in.")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if mode != .loginOnly {
-                    Section {
-                        Toggle("Also run at login", isOn: $runAtLoad)
-                    }
-                }
-
-                Section("Preview") {
-                    Text(ScheduleDescription.describe(draft))
-                        .contentTransition(.interpolate)
-                    let next = draft.nextRuns(count: 3)
-                    if !next.isEmpty {
-                        ForEach(next, id: \.self) { date in
-                            Text(date.formatted(.dateTime.weekday(.wide).month().day().hour(.defaultDigits(amPM: .abbreviated)).minute()))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                    }
-                }
+                ScheduleFields(draft: $draft)
             }
             .formStyle(.grouped)
             .animation(.smooth, value: draft)
@@ -142,33 +117,85 @@ struct ScheduleEditor: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    onSave(draft)
+                    onSave(draft.triggers)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(draft == item.definition.triggers || (mode == .calendar && rules.isEmpty))
+                .disabled(draft.triggers == item.definition.triggers || !draft.isValid)
             }
             .padding(20)
         }
         .frame(width: 520, height: 560)
     }
+}
+
+/// The schedule sections of a form: the mode picker, its controls, the login toggle and a preview of the next runs.
+struct ScheduleFields: View {
+    @Binding var draft: ScheduleDraft
+    var header: LocalizedStringKey?
+    var loadToggleTitle: LocalizedStringKey = "Also run at login"
+    var loadToggleDetail: LocalizedStringKey?
+
+    var body: some View {
+        Section {
+            Picker("Run", selection: $draft.mode.animation(.smooth)) {
+                ForEach(ScheduleMode.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        } header: {
+            if let header { Text(header) }
+        }
+
+        switch draft.mode {
+        case .calendar: calendarSection
+        case .interval: intervalSection
+        case .loginOnly:
+            Section {
+                Text("Runs once each time you log in.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        if draft.mode != .loginOnly {
+            Section {
+                Toggle(isOn: $draft.runAtLoad) {
+                    Text(loadToggleTitle)
+                    if let loadToggleDetail { Text(loadToggleDetail) }
+                }
+            }
+        }
+
+        Section("Preview") {
+            Text(ScheduleDescription.describe(draft.triggers))
+                .contentTransition(.interpolate)
+            let next = draft.triggers.nextRuns(count: 3)
+            if !next.isEmpty {
+                ForEach(next, id: \.self) { date in
+                    Text(date.formatted(.dateTime.weekday(.wide).month().day().hour(.defaultDigits(amPM: .abbreviated)).minute()))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+        }
+    }
 
     private var calendarSection: some View {
         Section {
-            if isAdvanced {
+            if draft.isAdvanced {
                 Label("This schedule uses days of the month. Saving replaces it with the times below.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
             }
-            ForEach($rules) { $rule in
-                RuleRow(rule: $rule, canDelete: rules.count > 1) {
-                    withAnimation(.smooth) { rules.removeAll { $0.id == rule.id } }
+            ForEach($draft.rules) { $rule in
+                RuleRow(rule: $rule, canDelete: draft.rules.count > 1) {
+                    withAnimation(.smooth) { draft.rules.removeAll { $0.id == rule.id } }
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
             Button("Add Time", systemImage: "plus") {
                 withAnimation(.smooth) {
-                    rules.append(ScheduleRule(days: rules.last?.days ?? [], hour: min(23, (rules.last?.hour ?? 8) + 1)))
+                    draft.rules.append(ScheduleRule(days: draft.rules.last?.days ?? [], hour: min(23, (draft.rules.last?.hour ?? 8) + 1)))
                 }
             }
             .buttonStyle(.borderless)
@@ -179,15 +206,15 @@ struct ScheduleEditor: View {
         Section {
             LabeledContent("Every") {
                 HStack(spacing: 8) {
-                    TextField("Every", value: $intervalValue, format: .number)
+                    TextField("Every", value: $draft.intervalValue, format: .number)
                         .labelsHidden()
                         .frame(width: 56)
                         .multilineTextAlignment(.trailing)
-                    Stepper("Every", value: $intervalValue, in: 1...999)
+                    Stepper("Every", value: $draft.intervalValue, in: 1...999)
                         .labelsHidden()
-                    Picker("Unit", selection: $intervalUnit) {
-                        Text(intervalValue == 1 ? "minute" : "minutes").tag(60)
-                        Text(intervalValue == 1 ? "hour" : "hours").tag(3600)
+                    Picker("Unit", selection: $draft.intervalUnit) {
+                        Text(draft.intervalValue == 1 ? "minute" : "minutes").tag(60)
+                        Text(draft.intervalValue == 1 ? "hour" : "hours").tag(3600)
                     }
                     .labelsHidden()
                     .fixedSize()

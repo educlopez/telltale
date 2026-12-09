@@ -69,6 +69,23 @@ nonisolated struct LaunchctlService: Sendable {
         }
     }
 
+    /// Loads a new plist, so launchd starts scheduling it right away.
+    func bootstrap(_ plistURL: URL) async throws {
+        try check(try await launchctl(["bootstrap", domain, plistURL.path]), "Load")
+    }
+
+    /// Unloads a job before its plist goes to the Trash. A job that is not loaded needs nothing.
+    func remove(_ label: String) async throws {
+        guard await status(of: label).isLoaded else { return }
+        try check(try await launchctl(["bootout", "\(domain)/\(label)"]), "Unload")
+    }
+
+    /// Reads a job in another domain, such as `system` for daemons. Never changes anything.
+    func status(of label: String, inDomain other: String) async -> RuntimeStatus? {
+        guard let result = try? await launchctl(["print", "\(other)/\(label)"]), result.succeeded else { return nil }
+        return RuntimeStatus.parse(result.stdout)
+    }
+
     /// Reloads a plist after editing it so launchd picks up the new schedule.
     func reload(_ agent: AgentDefinition) async throws {
         if await status(of: agent.label).isLoaded {
