@@ -10,11 +10,16 @@ nonisolated struct ShellResult: Sendable {
 nonisolated enum Shell {
     /// Runs a command off the main actor and returns its output. Never goes through a shell,
     /// so arguments with spaces (iCloud paths) need no quoting.
+    /// `environment` adds to (or replaces keys in) the app's own environment, such as `LC_ALL=C`
+    /// so numbers print with a dot whatever the user's region.
     @concurrent
-    static func run(_ executable: String, _ arguments: [String], timeout: Duration = .seconds(15)) async throws -> ShellResult {
+    static func run(_ executable: String, _ arguments: [String], timeout: Duration = .seconds(15), environment: [String: String] = [:]) async throws -> ShellResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        if !environment.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        }
         let out = Pipe()
         let err = Pipe()
         process.standardOutput = out

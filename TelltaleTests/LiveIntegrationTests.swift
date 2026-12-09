@@ -40,6 +40,80 @@ struct LiveIntegrationTests {
         #expect(!FileManager.default.fileExists(atPath: plist.path))
     }
 
+    /// Starts its own `python3 -m http.server` on a free port, finds it in Running Now with the right kind
+    /// and folder, stops it through the store and checks the port is free. Signals only that process.
+    @Test func stopsItsOwnServerFromRunningNow() async throws {
+        func isListening(_ port: Int) async -> Bool {
+            let result = try? await Shell.run("/usr/sbin/lsof", ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-t"])
+            return !(result?.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        }
+        var port = 0
+        for candidate in (18_700...18_799).shuffled() where await !isListening(candidate) {
+            port = candidate
+            break
+        }
+        try #require(port != 0, "no free port")
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "telltale-live-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let server = Process()
+        server.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        server.arguments = ["-m", "http.server", "\(port)", "--bind", "127.0.0.1"]
+        server.currentDirectoryURL = folder
+        server.standardOutput = FileHandle.nullDevice
+        server.standardError = FileHandle.nullDevice
+        try server.run()
+        // Only this test's own process, if anything went wrong before Stop.
+        defer { if server.isRunning { server.terminate() } }
+
+        let store = AgentStore(isDemo: false)
+        var found: RunningItem?
+        for _ in 0..<40 where found == nil {
+            try await Task.sleep(for: .milliseconds(250))
+            await store.refreshRunningNow()
+            found = store.running.servers.first { $0.ports.contains(port) }
+        }
+        let item = try #require(found, "the server never showed up in Running Now")
+        #expect(item.kind == .pythonHTTP)
+        let directory = try #require(item.directory)
+        #expect(URL(fileURLWithPath: directory).resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path)
+        #expect(item.canStop)
+
+        // Never signal anything but the process this test started (or the python it runs under it).
+        let parent = ProcessInfoReader.bsdInfo(item.pid)?.ppid
+        try #require(item.pid == server.processIdentifier || parent == server.processIdentifier, "listener is not this test's process")
+
+        await store.stop(item)
+        #expect(store.errorMessage == nil)
+        #expect(!store.ignoredStop.contains(item.id))
+        #expect(await !isListening(port))
+        #expect(!store.running.servers.contains { $0.ports.contains(port) })
+    }
+
+    /// A shell of its own that ignores SIGTERM: Stop waits 5 seconds and offers Force Stop, which ends it.
+    @Test func offersForceStopWhenStopIsIgnored() async throws {
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-c", "trap '' TERM; while :; do sleep 1; done"]
+        try shell.run()
+        defer { if shell.isRunning { kill(shell.processIdentifier, SIGKILL) } }
+        try await Task.sleep(for: .milliseconds(300))
+
+        let pid = shell.processIdentifier
+        let info = try #require(ProcessInfoReader.bsdInfo(pid))
+        let item = RunningItem(category: .job, pid: pid, startTime: info.startTime, name: "sh", command: "sh -c …",
+                               executable: "/bin/sh", directory: nil, elapsed: 1, cpu: 0, starter: .unknown, canStop: true)
+        let store = AgentStore(isDemo: false)
+        await store.stop(item)
+        #expect(store.ignoredStop.contains(item.id))
+        #expect(await ProcessSignaller.isAlive(item))
+
+        await store.stop(item, force: true)
+        #expect(!store.ignoredStop.contains(item.id))
+        #expect(await !ProcessSignaller.isAlive(item))
+    }
+
     @Test func readsLoginItemsInsideTheApp() async throws {
         let items = try await BackgroundItemReader.read()
         #expect(!items.isEmpty)
