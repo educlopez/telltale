@@ -82,6 +82,7 @@ struct AIAssistTests {
                 "OPENAI_API_KEY": Fixture.shortSecret,
                 "MY_SETTING": Fixture.apiKey,
                 "PATH": "/opt/homebrew/bin:/usr/bin",
+                "PASSWORD": 123456789,
             ],
             "StartInterval": 3600,
         ]
@@ -93,6 +94,7 @@ struct AIAssistTests {
         #expect(text.contains("/opt/homebrew/bin:/usr/bin"))
         #expect(text.contains("~/bin/sync.sh") && !text.contains("/Users/jane"))
         #expect(text.contains("<integer>3600</integer>"))
+        #expect(!text.contains("123456789"))
 
         let prompt = AIPrompt.diagnose(name: "Sync", plist: text, exitCode: 1, explanation: ExitCodeExplanation.explain(1),
                                        logs: [("the error log", AIPrompt.tail("ok\nAuthorization: Bearer \(Fixture.bearer)\n", count: 60, home: "/Users/jane"))])
@@ -115,9 +117,11 @@ struct AIAssistTests {
         store.setPreviewItems(DemoData.items)
         let entries = store.cleanupEntries
         #expect(!entries.isEmpty)
-        #expect(entries.allSatisfy { $0.id.hasPrefix("routine:") || $0.id.hasPrefix("worktree:") })
+        // Opaque ids: no label or path in the id itself.
+        #expect(entries.allSatisfy { $0.id.wholeMatch(of: /[rw][0-9]+/) != nil })
+        #expect(Set(entries.map(\.id)).count == entries.count)
         let prompt = AIPrompt.cleanUp(entries: entries)
-        #expect(prompt.contains("routine:com.example.sync-notes"))
+        #expect(prompt.contains("r1"))
     }
 
     // MARK: Replies
@@ -156,6 +160,7 @@ struct AIAssistTests {
             #"{"name": "", "label": "com.a.x", "command": "echo", "program": null, \#(schedule)}"#,
             #"{"name": "X", "label": "com.a.x", "command": "echo", "program": null, "schedule": {"calendar": [{"minute": 0, "hour": 25}]}}"#,
             #"{"name": "X", "label": "com.a.x", "command": "echo", "program": null, "schedule": {"calendar": [], "intervalSeconds": 5}}"#,
+            #"{"name": "X", "label": "com.a.x", "command": "echo", "program": null, "schedule": {"calendar": [], "intervalSeconds": 9223372036854775807}}"#,
             #"{"name": "X", "label": "com.a.x", "command": "echo", "program": null, "schedule": {"calendar": []}}"#,
         ]
         for reply in cases {

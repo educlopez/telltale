@@ -157,6 +157,8 @@ nonisolated enum AIPrompt {
     }
 
     private static func redact(_ value: Any, key: String?, inEnvironment: Bool) -> Any {
+        // A secret-named key is masked whatever its value is: string, number, data or nested.
+        if let key, Redaction.isSecretName(key) { return Redaction.mask }
         switch value {
         case let dict as [String: Any]:
             let isEnvironment = key == "EnvironmentVariables"
@@ -307,6 +309,9 @@ nonisolated struct RoutineSuggestion: Equatable, Sendable {
     }
 
     /// Decodes and validates a reply. Throws `AIError.invalidReply` with the reason; nothing is filled then.
+    /// The longest interval a suggestion may use: 30 days.
+    static let maxIntervalSeconds = 30 * 24 * 3600
+
     static func decode(_ text: String) throws -> RoutineSuggestion {
         guard let data = AIOutput.jsonObject(in: text) else { throw AIError.invalidReply("The reply had no JSON in it.") }
         let wire: Wire
@@ -340,6 +345,8 @@ nonisolated struct RoutineSuggestion: Equatable, Sendable {
         }
         let interval = wire.schedule.intervalSeconds
         if let interval, interval < 60 { throw AIError.invalidReply("The interval must be at least a minute.") }
+        // The schedule preview multiplies the interval, so a huge value would overflow before Create.
+        if let interval, interval > Self.maxIntervalSeconds { throw AIError.invalidReply("The interval must be 30 days or less.") }
         guard !slots.isEmpty || interval != nil else { throw AIError.invalidReply("The reply had no schedule.") }
         guard slots.isEmpty || interval == nil else { throw AIError.invalidReply("The reply gave both a calendar and an interval.") }
 
@@ -358,7 +365,7 @@ nonisolated struct RoutineSuggestion: Equatable, Sendable {
 
 /// One line of the Clean Up summary.
 nonisolated struct CleanupEntry: Equatable, Sendable {
-    /// "routine:<label>" or "worktree:<path>".
+    /// An opaque per-request id ("r1", "w1"): labels and paths stay on this Mac.
     let id: String
     /// Redacted, one line.
     let summary: String

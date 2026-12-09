@@ -33,9 +33,9 @@ extension AgentStore {
         defer { isDetectingAI = false }
         let found = await AIRunner.detectAll()
         aiCLIs = found
-        if aiProvider.map({ picked in !found.contains { $0.provider == picked } }) ?? true {
-            aiProvider = found.first?.provider
-        }
+        // Only a first recommendation: a saved choice is never switched to another provider, even
+        // when its CLI is missing for now. It shows as not found until the user picks another one.
+        if aiProvider == nil { aiProvider = found.first?.provider }
     }
 
     /// The picked CLI, looked for first when Telltale has not looked yet.
@@ -94,19 +94,19 @@ extension AgentStore {
     /// The user's routines and the left-over worktrees, one redacted line each.
     var cleanupEntries: [CleanupEntry] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let routines = myItems.map { item in
+        let routines = myItems.enumerated().map { index, item in
             let definition = item.definition
             let last = item.lastActivity.map { "last run \($0.formatted(.relative(presentation: .named)))" } ?? "never ran"
             let summary = "routine “\(definition.displayName)” (\(definition.label)) | health: \(item.health.title) | \(last) | runs: \(ScheduleDescription.describe(definition.triggers))"
-            return CleanupEntry(id: "routine:\(definition.label)", summary: AIPrompt.redactLine(summary, home: home),
+            return CleanupEntry(id: "r\(index + 1)", summary: AIPrompt.redactLine(summary, home: home),
                                 selection: item.id, name: definition.displayName)
         }
-        let trees = leftOverWorktrees.map { tree in
+        let trees = leftOverWorktrees.enumerated().map { index, tree in
             var parts = ["worktree \(tree.name) of \(tree.repositoryName)", "branch: \(tree.branch ?? "detached")"]
             parts.append("flagged: \(tree.leftOverReasons().joined(separator: ", "))")
             parts.append(tree.canRemove ? "can be removed safely" : "has changes or is locked")
             if let size = worktreeSizes[tree.path] { parts.append("size: \(WorktreeFormat.size(size))") }
-            return CleanupEntry(id: "worktree:\(AIPrompt.abbreviateHome(tree.path, home: home))",
+            return CleanupEntry(id: "w\(index + 1)",
                                 summary: AIPrompt.redactLine(parts.joined(separator: " | "), home: home),
                                 selection: Self.worktreesID, name: tree.name)
         }
