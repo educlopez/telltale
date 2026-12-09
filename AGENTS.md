@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents working on Telltale, a native macOS app (SwiftUI) that shows and manages the launchd agents in `~/Library/LaunchAgents`, and shows (read-only) cron jobs, login items and the system agents and daemons in `/Library`. Running Now lists the dev servers, headless browsers and long jobs the user and their coding agents left running, and can stop them.
+Guidance for coding agents working on Telltale, a native macOS app (SwiftUI) that shows and manages the launchd agents in `~/Library/LaunchAgents`, and shows (read-only) cron jobs, login items and the system agents and daemons in `/Library`. Running Now lists the dev servers, headless browsers and long jobs the user and their coding agents left running, and can stop them. Agents, Worktrees, Shell Startup and Activity show what coding agents set up on the Mac (MCP servers, hooks, skills, plugins, worktrees, shell lines) and what changed when.
 
 ## Build and test
 
@@ -16,11 +16,13 @@ Requirements: macOS 26 or later, Xcode 26 or later, XcodeGen (`brew install xcod
 A change is done when the build has no errors and no warnings, and every test passes. For any UI change, also look at it:
 
 - **Snapshot tests**: `mkdir -p /tmp/telltale-snapshots`, run the tests, then read the PNGs written there. They render with sample data from `DemoData`.
-- **The real window**: run the Debug build with `--demo` (`open -n build/Build/Products/Debug/Telltale.app --args --demo`; `-n` starts a new copy even when an installed Telltale is running). Demo mode shows sample routines, history, cron jobs, login items, system routines and Running Now items. It never calls `launchctl`, never reads the real crontab, login items or `/Library`, and never lists or signals real processes; New Routine, Delete Routine and Stop only change the list in memory. Capture it with `screencapture -l <window id>`. Quit the app when you are done (kill your own PID, not the user's copy). Demo mode shares the user's defaults (`com.educlopez.telltale`): put back `selection` and any setting you changed.
+- **The real window**: run the Debug build with `--demo` (`open -n build/Build/Products/Debug/Telltale.app --args --demo`; `-n` starts a new copy even when an installed Telltale is running). Demo mode shows sample routines, history, cron jobs, login items, system routines, Running Now items, agents, worktrees, shell lines and a week of activity. It never calls `launchctl`, never reads the real crontab, login items or `/Library`, never lists or signals real processes, never reads agent configs, shell files or repositories, and never writes the activity log; New Routine, Delete Routine, Stop and Remove Worktree only change the list in memory. Capture it with `screencapture -l <window id>`. Quit the app when you are done (kill your own PID, not the user's copy). Demo mode shares the user's defaults (`com.educlopez.telltale`): put back `selection` and any setting you changed.
 
 Never run Telltale's actions (run, turn off, edit schedule, create, delete) against the user's real routines to test a change. Do not run state-changing `launchctl` commands (bootstrap, bootout, enable, disable, kickstart, kill) or write to `~/Library/LaunchAgents`, `/Library` or the crontab. Verify write paths with unit tests that write into a temporary directory (`PlistStore(directory:)`, `HistoryStore(directory:)`, `PlistStore.moveToTrash(_:using:)`), and in demo mode.
 
 Never use Running Now's Stop, or `kill`, on a process you did not start yourself: not the user's dev servers, browsers, agent-browser sessions, Claude sessions or apps. Test the parsers and the safety guard with fixture text (`RunningNowTests`). To test Stop for real, start your own throwaway process, as `LiveIntegrationTests` does (its own `python3 -m http.server` on a free port, its own `sh` that ignores SIGTERM), check the port is free first, and make sure nothing of yours is left running. The live suite only runs when `/tmp/telltale-live` exists; run a single test with `-only-testing:'TelltaleTests/LiveIntegrationTests/stopsItsOwnServerFromRunningNow()'`, because the suite also creates a launchd routine and reads login items.
+
+Never write to an agent's config (`~/.claude*`, `~/.codex`, `~/.cursor`, `~/.gemini`, `~/.agents`…), a shell startup file, or a real worktree. Remove Worktree is the only write in those sections: test it with `LiveIntegrationTests/removesItsOwnWorktree()`, which makes its own repository under the temporary folder, and never on the user's worktrees, including the ones under `.claude/worktrees` (an agent may be running in one). When you inspect real configs, print key names and counts only, never values. While the app hosts the unit tests it does not poll (`AgentStore.isHostingTests`), so a test run never writes the user's activity log; live tests pass their own `ActivityStore(directory:)`.
 
 ## Layout
 
@@ -32,12 +34,17 @@ Telltale/
               Cron (crontab parser and schedule), BackgroundItem (sfltool dumpbtm parser),
               ProcessTable (ps parser, process tree), RunningNow (lsof and pmset parsers, starter attribution,
               server kinds, headless detection), RunningNowList (RunningItem, RunningSnapshot, HelperRole,
-              project groups, ProcessGuard, RunningNowBuilder with left-behind detection)
+              project groups, ProcessGuard, RunningNowBuilder with left-behind detection),
+              Footprint (FootprintItem, AgentTool, MCP/hooks/plugins/skill-lock parsers, Frontmatter, TOMLParser),
+              Redaction, Worktrees (porcelain and upstream parsers, left-over rules), ShellStartup (line classifier,
+              tool attribution, sourced paths), Activity (prints, ActivityDiff, events, cap), SectionID
   Services/   Shell (process runner), LaunchctlService, PlistStore (read/write/create/trash + backups), LogReader,
               HistoryStore (actor, JSON per label), SystemLogHistory (launchd exits from `log show`),
               ReadOnlySources (crontab, login items, /Library agents and daemons),
-              ProcessScanner (ps + lsof + libproc, ProcessSignaller for Stop)
-  Store/      AgentStore (@Observable state and actions), AgentItem (health), DemoData (DEBUG only)
+              ProcessScanner (ps + lsof + libproc, ProcessSignaller for Stop),
+              FootprintScanner (agent configs), WorktreeScanner (repo discovery, git, du, remove),
+              ShellStartupReader, ActivityStore (actor, one activity.json written atomically)
+  Store/      AgentStore (@Observable state and actions), AgentItem (health), DemoData and DemoFootprint (DEBUG only)
   Views/      SwiftUI views
   Resources/  Telltale.icon (Icon Composer, layered Liquid Glass icon)
 TelltaleTests/ Swift Testing tests and snapshot tests
@@ -54,6 +61,10 @@ design/       source for the icon layers
 - **Plists**: `PlistStore.save` changes only the trigger keys and backs up the old file first. Keep it that way; never rewrite keys the user did not edit. `PlistStore.create` refuses to overwrite a file, and `moveToTrash` only touches plists directly inside its own folder. `PlistStore.apply(_:to:)` is the one place that writes schedule keys.
 - **Read-only sources**: cron jobs, login items and `/Library` routines are never changed. Login items are read only when the user clicks Show Login Items, never at launch or by themselves: `sfltool dumpbtm` asks for an administrator password.
 - **Running Now**: one `ps -A` and one `lsof` per refresh, run with `LC_ALL=C` so `%cpu` parses; `pmset` only when a headless browser is up. Per-process facts (cwd, executable, start time) come from libproc, never from more processes. `RunningNowBuilder` is pure and takes everything it reads as input, so it is tested with fixture text. Every signal goes through `ProcessSignaller`, which checks again, right before `kill`, that the pid still has the same start time, belongs to the user, is not root, and is not Telltale or one of its parents; `ProcessGuard.canSignal` also refuses macOS's own processes, agent CLIs and terminals. Never add a path that signals a process without both checks. The point of the section is what an agent forgot: “Left behind” (the walk up reaches launchd without an agent, terminal, routine or app) sorts first and is what the sidebar badge counts, with flagged headless browsers. Helpers (`HelperRole`: telemetry, MCP, language servers, editor helpers, tool daemons) go to Other Processes and are never counted. A pipe tool (`rg`, `head`…) under a live agent is not a job. Hidden items are keyed by `RunningItem.hideKey` in the `hiddenRunning` default; demo mode shares it, so put it back if you hide something while testing.
+- **Agent footprint**: `FootprintScanner` only reads files; every parser is pure and tested with fixture text. Secret values never enter the model: MCP `env` and `headers` keep their keys only, and every command, argument and URL goes through `Redaction` before it is stored. `FootprintItem.fingerprint` is what the activity log hashes, so it must never contain a value either. Scans run every 5 minutes, off the main actor.
+- **Worktrees**: git runs through `WorktreeScanner` with `GIT_OPTIONAL_LOCKS=0`. Discovery is depth-limited (4) and skips hidden, dependency and build folders. `WorktreeScanner.remove` checks again that the path is a linked worktree of that repository (not the main one) and has no changes, then runs `git worktree remove` and `git worktree prune`. Never add `--force`, and never offer Remove for a dirty, locked or missing worktree.
+- **Shell startup**: read-only, one level of `source`. Lines are redacted when classified; a file whose name says it holds secrets has every value hidden.
+- **Activity**: `ActivityDiff` is pure (baseline, add, remove, change, on/off, cap). Fingerprints are built and files written inside the `ActivityStore` actor. Login items are recorded only after the user loads them. Notifications for new hooks, routines and MCP servers go through `NotificationRouter` with the event's section as `selection`.
 - **History**: `RunHistory.transition` turns two polls into a run record; `SystemLogHistory` fills in exact times from the unified log every 15 minutes. Writes go through the `HistoryStore` actor, never on the main actor.
 - **Design**: the app should look like Apple made it.
   - System components first: `Form` with `.formStyle(.grouped)`, `LabeledContent`, `NavigationSplitView`, `ContentUnavailableView`, SF Symbols.
@@ -64,7 +75,7 @@ design/       source for the icon layers
   - Status never relies on colour alone: every coloured state also has a symbol and text.
 - **No emojis** anywhere: UI, code, comments, commits.
 - **Language**: UI, code, comments and docs in English.
-- **Tests**: Swift Testing (`@Test`, `#expect`). Parsing and plist editing need unit tests; views get snapshot tests (`SnapshotTests`: schedule editor, New Routine sheet, History section, menu bar, Running Now).
+- **Tests**: Swift Testing (`@Test`, `#expect`). Parsing and plist editing need unit tests; views get snapshot tests (`SnapshotTests`: schedule editor, New Routine sheet, History section, menu bar, Running Now, Agents, Worktrees, Activity, Shell Startup).
 
 ## Landing page
 

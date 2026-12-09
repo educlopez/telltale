@@ -39,6 +39,23 @@ struct MenuBarView: View {
                 .padding(.horizontal, 6)
                 .padding(.top, 4)
             }
+            let changes = store.activityToday.count
+            if changes > 0 {
+                MenuLinkLine(symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90", title: "Activity",
+                             subtitle: changes == 1 ? "1 change today" : "\(changes) changes today") {
+                    store.selection = AgentStore.activityID
+                    open()
+                }
+                .padding(.horizontal, 6)
+            }
+            if store.reclaimableKilobytes > 0 {
+                MenuLinkLine(symbol: "arrow.triangle.branch", title: "Worktrees",
+                             subtitle: "\(WorktreeFormat.size(store.reclaimableKilobytes)) left over") {
+                    store.selection = AgentStore.worktreesID
+                    open()
+                }
+                .padding(.horizontal, 6)
+            }
             Divider().padding(.vertical, 6).padding(.horizontal, 12)
             footer
         }
@@ -167,6 +184,45 @@ private struct RunningNowLine: View {
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .accessibilityLabel(warns ? "Running now: \(running.headline). A headless browser was left running." : "Running now: \(running.headline)")
+    }
+}
+
+/// A row that opens a section of the main window: a symbol, a title and one line of detail.
+private struct MenuLinkLine: View {
+    let symbol: String
+    let title: String
+    let subtitle: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.interpolate)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.forward")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(.primary.opacity(hovering ? 0.08 : 0), in: .rect(cornerRadius: 8, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .accessibilityLabel("\(title): \(subtitle)")
     }
 }
 

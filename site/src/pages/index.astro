@@ -119,7 +119,7 @@ const dims: Record<string, [number, number]> = {
 };
 
 const integ = {
-  agents: ["Claude Code", "Codex", "Cursor"],
+  agents: ["Claude Code", "Codex", "Cursor", "Gemini CLI"],
   more: [
     { t: { g: "clock", p: "blue" }, label: "Cron jobs" },
     { t: { g: "list", p: "teal" }, label: "Login items" },
@@ -147,12 +147,13 @@ const shortcuts: { t: T; icon: string; label: string; keys: string[] }[] = [
   { t: { g: "sliders", p: "silver" }, icon: "sliders", label: "Settings", keys: ["cmd", ","] },
 ];
 
-const soon: { t: T; title: string; body: string }[] = [
-  { t: { g: "server", p: "green" }, title: "Running now", body: "Dev servers on forgotten ports, headless browsers that never closed, long jobs. Who started each one, and a button to stop it." },
-  { t: { g: "branch", p: "indigo" }, title: "Agent footprint", body: "What Claude Code, Codex and Cursor set up: MCP servers, skills, hooks, worktrees left behind and the space they take." },
-  { t: { g: "history", p: "sky" }, title: "Activity feed", body: "What changed and when, with a notification when it happens." },
+// `since` marks what has shipped, with the version it came in; the rest is coming soon.
+const soon: { t: T; title: string; body: string; since?: string }[] = [
+  { t: { g: "branch", p: "indigo" }, title: "Agent footprint", since: "1.4", body: "What Claude Code, Codex, Cursor and Gemini CLI set up: MCP servers, skills, hooks, plugins, shell lines, and worktrees left behind with the space they take." },
+  { t: { g: "history", p: "sky" }, title: "Activity feed", since: "1.4", body: "What changed and when: a new hook, MCP server, skill, routine or worktree, with a notification when it happens." },
+  { t: { g: "server", p: "green" }, title: "Running now", since: "1.3", body: "Dev servers on forgotten ports, headless browsers that never closed, long jobs. Who started each one, and a button to stop it." },
+  { t: { g: "calendar", p: "brand" }, title: "Every kind of routine", since: "1.2", body: "Create routines, see each run’s history, and find cron jobs, login items and system agents in the same place." },
   { t: { g: "sparkle", p: "violet" }, title: "Local AI", body: "Uses the AI tools you already have, on your Mac, to explain a routine, diagnose a failure or write one from a sentence. Nothing changes without your OK." },
-  { t: { g: "calendar", p: "brand" }, title: "Every kind of routine", body: "Create routines, see each run’s history, and find cron jobs, login items and system agents in the same place." },
 ];
 
 const support: { t: T; title: string; body: string; link: string; href: string }[] = [
@@ -414,7 +415,7 @@ const codes = [
         <div class="sec-head reveal">
           <p class="eyebrow">Works with</p>
           <h2>Works with what runs your Mac.</h2>
-          <p class="lede">launchd today. The rest of what runs in the background is next.</p>
+          <p class="lede">launchd, cron, login items, system agents, and what your coding agents set up.</p>
         </div>
         <div class="int-grid">
           <article class="int tint-orange reveal">
@@ -433,15 +434,15 @@ const codes = [
               <GlassTile {...tile({ g: "server", p: "green" }, 68)} class="side r" />
               <GlassTile {...tile({ g: "sparkle", p: "violet" }, 92)} class="front" />
             </div>
-            <span class="badge">Coming soon</span>
+            <span class="badge live">Live today</span>
             <h3>Your AI agents</h3>
-            <p>See what they set up: MCP servers, skills, hooks and leftover worktrees.</p>
+            <p>See what they set up: MCP servers, skills, hooks, plugins and leftover worktrees, and what changed when.</p>
             <ul class="chips">
               {integ.agents.map((a) => <li>{a}</li>)}
             </ul>
           </article>
           <article class="int wide reveal">
-            <ul class="trio" aria-label="Kinds of routine coming soon">
+            <ul class="trio" aria-label="Other kinds of routine">
               {integ.more.map((m) => (
                 <li>
                   <GlassTile {...tile(m.t, 72)} />
@@ -450,7 +451,7 @@ const codes = [
               ))}
             </ul>
             <div class="wide-copy">
-              <span class="badge">Coming soon</span>
+              <span class="badge live">Live today</span>
               <p>Cron jobs, login items and system agents, in the same list as your launchd routines.</p>
             </div>
           </article>
@@ -522,16 +523,16 @@ const codes = [
       <section id="next" class="next">
         <div class="wrap">
           <div class="sec-head reveal">
-            <p class="eyebrow">What’s next</p>
+            <p class="eyebrow">What’s new, and next</p>
             <h2>Not just schedules.</h2>
-            <p class="lede">AI agents install background jobs, start servers and change your setup, and nobody remembers what they left. Telltale is growing to show all of it.</p>
+            <p class="lede">AI agents install background jobs, start servers and change your setup, and nobody remembers what they left. Telltale shows it, and what changed when.</p>
           </div>
           <div class="grid">
             {soon.map((s) => (
               <article class="card soon reveal">
                 <div class="row">
                   <GlassTile {...tile(s.t, 56)} />
-                  <span class="badge">Coming soon</span>
+                  {s.since ? <span class="badge live">New in {s.since}</span> : <span class="badge">Coming soon</span>}
                 </div>
                 <h3>{s.title}</h3>
                 <p>{s.body}</p>

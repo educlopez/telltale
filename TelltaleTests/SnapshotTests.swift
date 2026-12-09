@@ -61,4 +61,32 @@ struct SnapshotTests {
         let empty = AgentStore(isDemo: true)
         try render(RunningNowView(store: empty, refreshesItself: false), size: CGSize(width: 760, height: 560), name: "running-now-empty")
     }
+
+    /// A demo store with the sample agents, worktrees, shell files and activity loaded.
+    private func footprintStore() async -> AgentStore {
+        let store = AgentStore(isDemo: true)
+        await store.refresh()
+        return store
+    }
+
+    @Test func agents() async throws {
+        let tools = DemoData.agentTools
+        try render(AgentToolView(tool: tools[0]), size: CGSize(width: 760, height: 1500), name: "agents-claude")
+        try render(AgentToolView(tool: tools[1]), size: CGSize(width: 760, height: 620), name: "agents-codex")
+    }
+
+    @Test func worktrees() async throws {
+        let store = await footprintStore()
+        try render(WorktreesView(store: store, scansItself: false), size: CGSize(width: 780, height: 900), name: "worktrees")
+    }
+
+    @Test func activity() async throws {
+        let store = await footprintStore()
+        try render(ActivityView(store: store), size: CGSize(width: 760, height: 1300), name: "activity")
+    }
+
+    @Test func shellStartup() async throws {
+        let store = await footprintStore()
+        try render(ShellStartupView(store: store), size: CGSize(width: 760, height: 900), name: "shell-startup")
+    }
 }

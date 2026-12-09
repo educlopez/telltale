@@ -10,7 +10,7 @@ import Testing
 struct LiveIntegrationTests {
     @Test func createRunAndDeleteRoutine() async throws {
         let label = "com.telltale.selftest.echo"
-        let store = AgentStore()
+        let store = AgentStore(activity: Self.scratchActivity())
         await store.refresh()
         #expect(!store.items.contains { $0.id == label })
 
@@ -112,6 +112,60 @@ struct LiveIntegrationTests {
         await store.stop(item, force: true)
         #expect(!store.ignoredStop.contains(item.id))
         #expect(await !ProcessSignaller.isAlive(item))
+    }
+
+    /// An activity log in a temporary folder, so live tests never add events to the user's own feed.
+    static func scratchActivity() -> ActivityStore {
+        ActivityStore(directory: FileManager.default.temporaryDirectory.appending(path: "telltale-live-activity-\(UUID().uuidString)"))
+    }
+
+    /// A repository of its own under the temporary folder, with a clean and a changed worktree.
+    /// Remove Worktree removes the clean one, and refuses the changed one and the main one.
+    @Test func removesItsOwnWorktree() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "telltale-worktrees-\(UUID().uuidString)")
+        let repo = root.appending(path: "repo")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        // Isolated from the user's git config: no signing, no hooks, no templates.
+        let isolated = ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"]
+        @discardableResult
+        func git(_ arguments: [String]) async throws -> ShellResult {
+            let result = try await Shell.run("/usr/bin/git", ["-C", repo.path, "-c", "user.name=Telltale Test", "-c", "user.email=test@example.com",
+                                                              "-c", "commit.gpgsign=false"] + arguments, environment: isolated)
+            try #require(result.succeeded, "git \(arguments.joined(separator: " ")) failed: \(result.stderr)")
+            return result
+        }
+        try await git(["init", "-q", "-b", "main"])
+        try "hello\n".write(to: repo.appending(path: "README.md"), atomically: true, encoding: .utf8)
+        try await git(["add", "README.md"])
+        try await git(["commit", "-q", "-m", "init"])
+        let cleanPath = root.appending(path: "wt-clean").path
+        let dirtyPath = root.appending(path: "wt-dirty").path
+        try await git(["worktree", "add", "-q", "-b", "feat/clean", cleanPath])
+        try await git(["worktree", "add", "-q", "-b", "feat/dirty", dirtyPath])
+        try "work in progress\n".write(toFile: dirtyPath + "/notes.txt", atomically: true, encoding: .utf8)
+
+        let trees = await WorktreeScanner.scan(roots: [root.path])
+        #expect(trees.count == 2)
+        let clean = try #require(trees.first { $0.branch == "feat/clean" })
+        let dirty = try #require(trees.first { $0.branch == "feat/dirty" })
+        #expect(clean.isClean == true && clean.isMerged && clean.isLeftOver())
+        #expect(dirty.isClean == false && dirty.changedFiles == 1 && !dirty.canRemove)
+
+        let store = AgentStore(activity: Self.scratchActivity(), isDemo: false)
+        await store.removeWorktree(clean)
+        #expect(store.errorMessage == nil)
+        #expect(!FileManager.default.fileExists(atPath: cleanPath))
+
+        await #expect(throws: WorktreeError.self) { try await WorktreeScanner.remove(path: dirty.path, repository: dirty.repository) }
+        #expect(FileManager.default.fileExists(atPath: dirtyPath + "/notes.txt"))
+        await #expect(throws: WorktreeError.self) { try await WorktreeScanner.remove(path: repo.path, repository: repo.path) }
+        #expect(FileManager.default.fileExists(atPath: repo.appending(path: "README.md").path))
+
+        let left = try await git(["worktree", "list", "--porcelain"])
+        let paths = WorktreeParser.parse(left.stdout).map { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path }
+        #expect(paths.count == 2)
+        #expect(!paths.contains(URL(fileURLWithPath: cleanPath).resolvingSymlinksInPath().path))
     }
 
     @Test func readsLoginItemsInsideTheApp() async throws {
