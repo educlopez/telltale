@@ -55,6 +55,8 @@ final class AgentStore {
     private(set) var shellFiles: [ShellFile] = []
     /// What changed on the Mac's automation surface, newest first.
     private(set) var activity: [ActivityEvent] = []
+    /// Set when the activity log could not be written; cleared by the next write that works.
+    private(set) var activityError: String?
 
     @ObservationIgnored private let launchctl = LaunchctlService()
     @ObservationIgnored let plists: PlistStore
@@ -761,7 +763,15 @@ extension AgentStore {
     /// Fingerprints a source off the main actor and adds what changed to the feed.
     func recordActivity(_ source: ActivitySource, _ build: @escaping @Sendable () -> [String: ActivityPrint]) async {
         guard !isDemo else { return }
-        guard let result = try? await activityStore.record(source, build) else { return }
+        let result: (all: [ActivityEvent], new: [ActivityEvent])
+        do {
+            result = try await activityStore.record(source, build)
+            if activityError != nil { activityError = nil }
+        } catch {
+            // Shown in the Activity section; the changes are found again on the next check.
+            activityError = "Telltale couldn’t save the activity log: \(error.localizedDescription)"
+            return
+        }
         if !result.new.isEmpty {
             activity = result.all
             notifyAboutActivity(result.new)

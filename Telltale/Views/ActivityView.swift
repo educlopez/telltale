@@ -27,6 +27,12 @@ struct ActivityView: View {
                 }
                 .padding(.vertical, 6)
             }
+            if let error = store.activityError {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+            }
             if store.activity.isEmpty {
                 Section {
                     Text("Nothing yet. Telltale records a change the next time it notices one.")

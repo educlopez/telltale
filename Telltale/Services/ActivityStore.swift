@@ -1,54 +1,49 @@
 import Foundation
 
-/// The activity log on disk, in `~/Library/Application Support/Telltale/Activity/`: the last fingerprint of
-/// every source (`snapshot.json`) and the events found by comparing them (`events.json`, newest first, capped).
-/// An actor, so fingerprints are built and files written off the main actor.
+/// The activity log on disk, in `~/Library/Application Support/Telltale/Activity/activity.json`: the last
+/// fingerprint of every source and the events found by comparing them (newest first, capped), in one file.
+/// One file written atomically (a temporary file renamed over the old one), so the baseline and the events
+/// can never disagree. An actor, so fingerprints are built and the file written off the main actor.
 actor ActivityStore {
     let directory: URL
     let cap: Int
-    private var snapshot: ActivitySnapshot?
-    private var events: [ActivityEvent]?
+    private var state: State?
+
+    struct State: Codable, Equatable {
+        var snapshot = ActivitySnapshot()
+        var events: [ActivityEvent] = []
+    }
 
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "Telltale/Activity"), cap: Int = ActivityDiff.cap) {
         self.directory = directory
         self.cap = cap
     }
 
-    private var snapshotURL: URL { directory.appending(path: "snapshot.json") }
-    private var eventsURL: URL { directory.appending(path: "events.json") }
+    var fileURL: URL { directory.appending(path: "activity.json") }
 
-    func loadEvents() -> [ActivityEvent] {
-        if let events { return events }
-        let loaded = (try? Data(contentsOf: eventsURL)).flatMap { try? Self.decoder.decode([ActivityEvent].self, from: $0) } ?? []
-        events = loaded
+    private func load() -> State {
+        if let state { return state }
+        let loaded = (try? Data(contentsOf: fileURL)).flatMap { try? Self.decoder.decode(State.self, from: $0) } ?? State()
+        state = loaded
         return loaded
     }
 
-    private func loadSnapshot() -> ActivitySnapshot {
-        if let snapshot { return snapshot }
-        let loaded = (try? Data(contentsOf: snapshotURL)).flatMap { try? Self.decoder.decode(ActivitySnapshot.self, from: $0) } ?? ActivitySnapshot()
-        snapshot = loaded
-        return loaded
-    }
+    func loadEvents() -> [ActivityEvent] { load().events }
 
     /// Fingerprints one source (the closure runs here, off the main actor), compares it with the last
-    /// time, and saves both files when anything changed. Returns every event and the new ones.
+    /// time, and saves when anything changed. Returns every event and the new ones. When the write fails
+    /// it throws and keeps the old baseline in memory, so the same changes are found again next time.
     @discardableResult
     func record(_ source: ActivitySource, now: Date = .now, _ build: @Sendable () -> [String: ActivityPrint]) throws -> (all: [ActivityEvent], new: [ActivityEvent]) {
         let prints = build()
-        let current = loadSnapshot()
-        let (updated, found) = ActivityDiff.apply(current, source: source, prints: prints, now: now)
-        var all = loadEvents()
-        guard updated != current || !found.isEmpty else { return (all, []) }
-        snapshot = updated
+        let current = load()
+        let (snapshot, found) = ActivityDiff.apply(current.snapshot, source: source, prints: prints, now: now)
+        guard snapshot != current.snapshot || !found.isEmpty else { return (current.events, []) }
+        let next = State(snapshot: snapshot, events: found.isEmpty ? current.events : ActivityDiff.merge(current.events, found, cap: cap))
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Self.encoder.encode(updated).write(to: snapshotURL, options: .atomic)
-        if !found.isEmpty {
-            all = ActivityDiff.merge(all, found, cap: cap)
-            events = all
-            try Self.encoder.encode(all).write(to: eventsURL, options: .atomic)
-        }
-        return (all, found)
+        try Self.encoder.encode(next).write(to: fileURL, options: .atomic)
+        state = next
+        return (next.events, found)
     }
 
     private static var encoder: JSONEncoder {
