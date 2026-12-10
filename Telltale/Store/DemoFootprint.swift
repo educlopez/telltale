@@ -62,7 +62,7 @@ nonisolated extension DemoData {
                                               path: "\(home)/.codex/skills/release-notes/SKILL.md", modified: ago(days: 6)),
                                 FootprintItem(tool: "codex", kind: .instructions, name: "AGENTS.md", summary: "22 lines", path: "\(home)/.codex/AGENTS.md", modified: ago(days: 10), size: 1_104),
                               ])
-        let cursor = AgentTool(id: "cursor", name: "Cursor", home: "\(home)/.cursor",
+        let cursor = AgentTool(id: "cursor", name: "Grok Build", home: "\(home)/.cursor",
                                items: [
                                 FootprintItem(tool: "cursor", kind: .rule, name: "house-style", summary: "Prefer small views and Swift Testing.", path: "\(home)/.cursor/rules/house-style.mdc", modified: ago(days: 21), size: 640),
                                 FootprintItem(tool: "cursor", kind: .skill, name: "pr-body", summary: "Template and rules for the body of a pull request.", path: "\(home)/.cursor/skills/pr-body/SKILL.md", modified: ago(days: 8)),

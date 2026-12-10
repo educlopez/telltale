@@ -219,7 +219,7 @@ nonisolated enum FootprintScanner {
         func cursor() -> AgentTool? {
             let folder = path(".cursor")
             guard isDirectory(folder) else { return nil }
-            var tool = AgentTool(id: "cursor", name: "Cursor", home: folder, appPath: app(["Cursor"]))
+            var tool = AgentTool(id: "cursor", name: "Grok Build", home: folder, appPath: app(["Grok Build", "Cursor"]))
             let mcp = (folder as NSString).appendingPathComponent("mcp.json")
             if let root = json(mcp) { tool.items += FootprintParser.mcpServers(root["mcpServers"] as? [String: Any] ?? [:], tool: tool.id, path: mcp, modified: modified(mcp)) }
             let hooks = (folder as NSString).appendingPathComponent("hooks.json")
@@ -288,7 +288,7 @@ nonisolated enum FootprintScanner {
         func grok() -> AgentTool? {
             let folder = path(".grok")
             guard isDirectory(folder) else { return nil }
-            var tool = AgentTool(id: "grok", name: "Grok", home: folder)
+            var tool = AgentTool(id: "grok", name: "Grok Build CLI", home: folder)
             let config = (folder as NSString).appendingPathComponent("config.toml")
             if let data = fm.contents(atPath: config) {
                 let parsed = FootprintParser.codexConfig(String(decoding: data, as: UTF8.self), path: config, modified: modified(config), tool: tool.id)
@@ -309,7 +309,7 @@ nonisolated enum FootprintScanner {
         func windsurf() -> AgentTool? {
             let folder = path(".codeium/windsurf")
             guard isDirectory(folder) else { return nil }
-            var tool = AgentTool(id: "windsurf", name: "Windsurf", home: folder, appPath: app(["Windsurf"]))
+            var tool = AgentTool(id: "windsurf", name: "Devin Desktop", home: folder, appPath: app(["Devin Desktop", "Windsurf"]))
             let mcp = (folder as NSString).appendingPathComponent("mcp_config.json")
             if let root = json(mcp) { tool.items += FootprintParser.mcpServers(root["mcpServers"] as? [String: Any] ?? [:], tool: tool.id, path: mcp, modified: modified(mcp)) }
             if let item = instructions((folder as NSString).appendingPathComponent("memories/global_rules.md"), tool: tool.id) { tool.items.append(item) }

@@ -13,9 +13,9 @@ nonisolated enum Starter: Hashable, Sendable {
         switch self {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
-        case .cursor: "Cursor"
+        case .cursor: "Grok Build"
         case .gemini: "Gemini CLI"
-        case .grok: "Grok"
+        case .grok: "Grok Build CLI"
         case .terminal(let app): app
         case .routine(let name): name
         case .unknown: "Unknown"
@@ -51,7 +51,7 @@ nonisolated enum Starter: Hashable, Sendable {
         let args = record.args.lowercased()
         if name == "claude" || args.contains("@anthropic-ai/claude-code") || exe.contains("/.local/share/claude/") { return .claudeCode }
         if name == "codex" || args.contains("@openai/codex") { return .codex }
-        if name == "cursor-agent" || exe.contains("/cursor.app/") || args.contains("/cursor-agent") { return .cursor }
+        if name == "cursor-agent" || exe.contains("/cursor.app/") || exe.contains("/grok build.app/") || args.contains("/cursor-agent") { return .cursor }
         if name == "gemini" || args.contains("@google/gemini-cli") { return .gemini }
         if name == "grok" || args.contains("grok-cli") { return .grok }
         if exe.contains("/terminal.app/") { return .terminal("Terminal") }
