@@ -88,7 +88,7 @@ design/       source for the icon layers
 
 `site/` is an Astro site. `cd site && pnpm install && pnpm dev`. Vercel builds it on every push to `main` that touches `site/` (the project's ignored-build step is `git diff --quiet HEAD^ HEAD -- :/site`).
 
-When the app's UI changes, refresh the screenshots in `site/public/images/` and `docs/images/` from demo mode, so the page and the README match the app. Icons on the page come from the Nucleo library (`site/src/components/Icon.astro`); add new ones there, never emojis.
+When the app's UI changes, refresh the screenshots in `site/public/images/` and `docs/images/` from demo mode, so the page and the README match the app. Capture with the default orange accent, then restore the user's `accentColor`. Icons on the page come from the Nucleo library (`site/src/components/Icon.astro`); add new ones there, never emojis.
 
 ## Releases
 
@@ -120,7 +120,7 @@ Do not release when the list holds only `docs:`, `test:`, `ci:`, `chore:` or `re
 
 1. Make sure CI passed on the commit you are about to tag: `gh run list --branch main --limit 1`.
 2. Build and run the tests locally, and look at any changed UI in demo mode (see "Build and test").
-3. Tag the commit with an annotated tag and push it: `git tag -a v1.2.0 -m "Telltale 1.2.0" && git push origin v1.2.0`.
+3. Tag the commit with an annotated tag and push it: `git tag -a v1.2.0 -m "Telltale 1.2.0" && git push origin v1.2.0`. If the agent's permissions block pushing the tag, give the maintainer the exact command to run.
 4. Watch the workflow until it ends: `gh run watch <run id> --exit-status`.
 5. Check the result: the release has `Telltale-<version>.zip` and `appcast.xml`, and `curl -sL https://github.com/educlopez/telltale/releases/latest/download/appcast.xml` shows the new `shortVersionString`.
 6. Tell the maintainer which version went out and the one-line reason.
