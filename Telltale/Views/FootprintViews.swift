@@ -7,13 +7,15 @@ struct AgentToolIcon: View {
     var size: CGFloat = 28
 
     var body: some View {
-        if let appPath = tool.appPath {
+        if let brand = tool.brand {
+            BrandTile(brand: brand, size: size)
+        } else if let appPath = tool.appPath {
             Image(nsImage: NSWorkspace.shared.icon(forFile: appPath))
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
         } else {
-            GlyphTile(symbol: tool.symbol, tint: tool.hue.color, size: size)
+            NeutralTile(symbol: tool.symbol, size: size)
         }
     }
 }

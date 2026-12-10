@@ -28,6 +28,7 @@ extension AgentHealth {
 struct AgentIcon: View {
     let definition: AgentDefinition
     var size: CGFloat = 28
+    var emphasis: Color? = nil
 
     var body: some View {
         if let appPath = definition.appBundlePath {
@@ -35,44 +36,11 @@ struct AgentIcon: View {
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
+        } else if let brand = definition.brand {
+            BrandTile(brand: brand, size: size)
         } else {
-            GlyphTile(symbol: definition.symbol, tint: definition.tint, size: size)
+            GlyphTile(symbol: definition.symbol, tint: .gray, size: size, emphasis: emphasis)
         }
-    }
-}
-
-/// An app-icon style tile: a lit gradient, a bright top edge like light catching glass,
-/// and a white glyph with a hairline shadow so it reads on any colour.
-struct GlyphTile: View {
-    let symbol: String
-    let tint: Color
-    var size: CGFloat = 28
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.235, style: .continuous) }
-
-    var body: some View {
-        shape
-            .fill(LinearGradient(colors: [tint.mix(with: .white, by: 0.28), tint, tint.mix(with: .black, by: 0.12)],
-                                 startPoint: .top, endPoint: .bottom))
-            .overlay {
-                // A soft sheen on the upper half.
-                shape
-                    .fill(LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center))
-            }
-            .overlay {
-                shape
-                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.05), .black.opacity(0.12)],
-                                                 startPoint: .top, endPoint: .bottom), lineWidth: max(0.5, size / 56))
-            }
-            .overlay {
-                Image(systemName: symbol)
-                    .font(.system(size: size * 0.48, weight: .semibold))
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.22), radius: size / 80, y: size / 80)
-            }
-            .frame(width: size, height: size)
-            .shadow(color: tint.opacity(0.28), radius: size / 10, y: size / 18)
     }
 }
 
@@ -146,17 +114,20 @@ struct StatusBadge: View {
 struct AgentRow: View {
     let item: AgentItem
     let isBusy: Bool
+    /// On a selected row the system fills the background with the accent, so state colours step aside.
+    @Environment(\.backgroundProminence) private var prominence
+    private var isSelected: Bool { prominence == .increased }
 
     var body: some View {
         HStack(spacing: 10) {
-            AgentIcon(definition: item.definition)
+            AgentIcon(definition: item.definition, size: 26, emphasis: item.health.needsAttention && !isSelected ? .red : nil)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.definition.displayName)
                     .lineLimit(1)
                 TimelineView(.everyMinute) { _ in
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(item.health.needsAttention ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(item.health.needsAttention && !isSelected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                         .lineLimit(1)
                         .contentTransition(.interpolate)
                 }

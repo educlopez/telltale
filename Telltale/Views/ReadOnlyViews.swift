@@ -14,7 +14,11 @@ struct CronIcon: View {
     var size: CGFloat = 28
 
     var body: some View {
-        GlyphTile(symbol: job.glyph.symbol, tint: job.glyph.hue.color, size: size)
+        if let brand = job.brand {
+            BrandTile(brand: brand, size: size)
+        } else {
+            NeutralTile(symbol: job.glyph.symbol, size: size)
+        }
     }
 }
 

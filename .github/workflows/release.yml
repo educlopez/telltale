@@ -26,6 +26,14 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Install Nucleo icons
+        # Licensed to the maintainer, never committed; a release without them would ship SF Symbols.
+        env:
+          NUCLEO_LICENSE_KEY: ${{ secrets.NUCLEO_LICENSE_KEY }}
+        run: |
+          test -n "$NUCLEO_LICENSE_KEY" || { echo "NUCLEO_LICENSE_KEY secret is missing"; exit 1; }
+          python3 -I scripts/nucleo-icons.py
+
       - name: Build
         run: |
           VERSION="${TAG#v}"

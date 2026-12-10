@@ -44,7 +44,7 @@ struct PanelSnapshots {
             StatTile(value: 6, label: "Routines", symbol: "calendar", tint: .blue)
             StatTile(value: 1, label: "Running", symbol: "arrow.trianglehead.2.clockwise", tint: .teal)
             StatTile(value: 43, label: "Runs Left Today", symbol: "sun.max.fill", tint: .orange)
-            StatTile(value: 1, label: "Need Attention", symbol: "exclamationmark.triangle.fill", tint: .red)
+            StatTile(value: 1, label: "Need Attention", symbol: "exclamationmark.triangle.fill", tint: .red, emphasis: .red)
         }
         .environment(\.colorScheme, .light)
         try render(view, width: 640, name: "stats")

@@ -14,7 +14,7 @@ struct ActivityView: View {
         Form {
             Section {
                 HStack(spacing: 16) {
-                    GlyphTile(symbol: "clock.arrow.trianglehead.counterclockwise.rotate.90", tint: .indigo, size: 64)
+                    SectionIcon(art: .activity, size: 64)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Activity")
                             .font(.title2.weight(.semibold))
@@ -100,11 +100,7 @@ struct ActivityRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: event.category.symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(tint.gradient, in: .rect(cornerRadius: 7, style: .continuous))
+            ActivityIcon(event: event)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: event.change.symbol)
                         .font(.system(size: 11, weight: .bold))
@@ -183,5 +179,18 @@ private struct DiffLine: View {
         .padding(.vertical, 1)
         .background(tint.opacity(0.10), in: .rect(cornerRadius: 4))
         .accessibilityLabel("\(sign == "+" ? "Added" : "Removed") line: \(text)")
+    }
+}
+
+/// The tool that made the change when there is one (a hook from Claude Code), otherwise what changed.
+private struct ActivityIcon: View {
+    let event: ActivityEvent
+
+    var body: some View {
+        if let brand = event.detail.flatMap({ ToolBrand.detect(commandLine: $0) }), brand.tier == .agent {
+            BrandTile(brand: brand, size: 28)
+        } else {
+            NeutralTile(symbol: event.category.symbol, size: 28)
+        }
     }
 }

@@ -89,7 +89,7 @@ struct WorktreesView: View {
 
     private var header: some View {
         HStack(spacing: 16) {
-            GlyphTile(symbol: "arrow.triangle.branch", tint: .purple, size: 64)
+            SectionIcon(art: .worktrees, size: 64)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Worktrees")
                     .font(.title2.weight(.semibold))
@@ -152,8 +152,7 @@ struct WorktreeRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            GlyphTile(symbol: worktree.isAgentWorktree ? "sparkles" : "arrow.triangle.branch",
-                      tint: worktree.isLeftOver() ? .orange : .purple, size: 32)
+            NeutralTile(symbol: worktree.isAgentWorktree ? "sparkles" : "arrow.triangle.branch", size: 32)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(worktree.branch ?? "Detached at \(worktree.head?.prefix(7) ?? "")")

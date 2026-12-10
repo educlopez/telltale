@@ -10,7 +10,7 @@ struct ShellStartupView: View {
         Form {
             Section {
                 HStack(spacing: 16) {
-                    GlyphTile(symbol: "apple.terminal.fill", tint: .gray, size: 64)
+                    SectionIcon(art: .shell, size: 64)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Shell Startup")
                             .font(.title2.weight(.semibold))

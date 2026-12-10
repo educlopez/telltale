@@ -23,10 +23,14 @@ struct TimelineLane: Identifiable {
         }
     }
 
+    /// The routine's own colour; in the Mono icon style, neutral unless it needs attention.
     var tint: Color {
+        let mono = UserDefaults.standard.string(forKey: IconStyle.key) == IconStyle.mono.rawValue
         switch source {
-        case .routine(let item): item.definition.tint
-        case .cron(let job): job.glyph.hue.color
+        case .routine(let item):
+            if item.health.needsAttention { return .red }
+            return mono ? .primary : (item.definition.brand.map { Color(hex: $0.hex) } ?? .gray)
+        case .cron(let job): return mono ? .primary : (job.brand.map { Color(hex: $0.hex) } ?? .gray)
         }
     }
 
@@ -76,8 +80,8 @@ struct LaneIcon: View {
 
     var body: some View {
         switch lane.source {
-        case .routine(let item): AgentIcon(definition: item.definition, size: size)
-        case .cron(let job): CronIcon(job: job, size: size)
+        case .routine(let item): SidebarGlyph(icon: .definition(item.definition), size: size)
+        case .cron(let job): SidebarGlyph(icon: .cron(job), size: size)
         }
     }
 }
@@ -91,9 +95,12 @@ private func timelineX(of date: Date, in width: CGFloat) -> CGFloat {
 /// Today, one lane per routine: dots for set times, a fine comb for repeating routines,
 /// and a sun that moves along the "now" line the way a telltale's shadow does.
 struct DayTimeline: View {
+    @Environment(\.appAccent) private var accent
     let items: [AgentItem]
     var cron: [CronJob] = []
     var compact = false
+    /// Read so the lanes redraw when the icon style changes.
+    @AppStorage(IconStyle.key) private var iconStyle: IconStyle = .duotone
 
     private var lanes: [TimelineLane] { TimelineLane.lanes(items: items, cron: cron) }
 
@@ -133,10 +140,10 @@ struct DayTimeline: View {
             GeometryReader { proxy in
                 let x = 182 + timelineX(of: now, in: proxy.size.width - 182)
                 VStack(spacing: 0) {
-                    Sun(size: 16)
+                    Sun(size: 16, now: now)
                     Rectangle()
-                        .fill(LinearGradient(colors: [.orange, .pink.opacity(0.4)], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 1.5)
+                        .fill(LinearGradient(colors: [accent, accent.opacity(0.2)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 1)
                 }
                 .frame(height: proxy.size.height + 8)
                 .position(x: x, y: proxy.size.height / 2 - 4)
@@ -179,17 +186,16 @@ private struct Lane: View {
                             let x = timelineX(of: run.date, in: size.width)
                             let rect = CGRect(x: x - 0.75, y: size.height / 2 - 6, width: 1.5, height: 12)
                             context.fill(Path(roundedRect: rect, cornerRadius: 0.75),
-                                         with: .color(lane.tint.opacity(run.date < now ? 0.3 : 0.8)))
+                                         with: .color(lane.tint.opacity(run.date < now ? 0.25 : 0.75)))
                         }
                     }
                 } else {
                     ForEach(runs) { run in
                         let past = run.date < now
                         Circle()
-                            .fill(lane.tint.opacity(past ? 0.4 : 1))
+                            .fill(lane.tint.opacity(past ? 0.25 : 0.85))
                             .overlay { Circle().strokeBorder(.background, lineWidth: 2) }
-                            .frame(width: hovered == run.date ? 14 : 11, height: hovered == run.date ? 14 : 11)
-                            .shadow(color: past ? .clear : lane.tint.opacity(0.4), radius: 3)
+                            .frame(width: hovered == run.date ? 13 : 10, height: hovered == run.date ? 13 : 10)
                             .position(x: timelineX(of: run.date, in: width), y: mid)
                             .onHover { hovered = $0 ? run.date : (hovered == run.date ? nil : hovered) }
                             .help("\(lane.name), \(run.date.formatted(date: .omitted, time: .shortened))")
@@ -220,6 +226,7 @@ private struct HourAxis: View {
 
 /// The single-track version for the menu bar: set times only, so it never gets crowded.
 private struct CompactTrack: View {
+    @Environment(\.appAccent) private var accent
     let items: [TimelineLane]
     let now: Date
 
@@ -231,16 +238,16 @@ private struct CompactTrack: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.fill.tertiary).frame(height: 4)
                     Capsule()
-                        .fill(LinearGradient(colors: [.orange.opacity(0.4), .pink.opacity(0.6)], startPoint: .leading, endPoint: .trailing))
+                        .fill(accent.opacity(0.45))
                         .frame(width: max(4, timelineX(of: now, in: width)), height: 4)
                     ForEach(runs) { run in
                         Circle()
-                            .fill(run.tint.opacity(run.date < now ? 0.4 : 1))
+                            .fill(run.tint.opacity(run.date < now ? 0.25 : 0.85))
                             .overlay { Circle().strokeBorder(.background, lineWidth: 1) }
                             .frame(width: 7, height: 7)
                             .position(x: timelineX(of: run.date, in: width), y: proxy.size.height / 2)
                     }
-                    Sun(size: 12)
+                    Sun(size: 12, now: now)
                         .position(x: timelineX(of: now, in: width), y: proxy.size.height / 2)
                 }
             }
@@ -252,15 +259,22 @@ private struct CompactTrack: View {
     }
 }
 
+/// The sun, or the moon at night, where "now" is: sunrise, daytime sun, sunset or moon by the hour.
 private struct Sun: View {
+    @Environment(\.appAccent) private var accent
     let size: CGFloat
+    let now: Date
 
     var body: some View {
-        Image(systemName: "sun.max.fill")
+        let phase = DayPhase(now)
+        Image(systemName: phase.symbol)
             .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(.orange.gradient)
-            .shadow(color: .orange.opacity(0.5), radius: size / 3)
-            .background(Circle().fill(.background).frame(width: size + 4, height: size + 4))
+            .symbolRenderingMode(phase == .night ? .hierarchical : .monochrome)
+            .foregroundStyle(LinearGradient(colors: [accent.mix(with: .white, by: 0.25), accent], startPoint: .top, endPoint: .bottom))
+            .shadow(color: accent.opacity(0.45), radius: size / 4)
+            .contentTransition(.symbolEffect(.replace))
+            .background(Circle().fill(.background).frame(width: size + 5, height: size + 5))
+            .help(phase.title)
             .accessibilityHidden(true)
     }
 }
