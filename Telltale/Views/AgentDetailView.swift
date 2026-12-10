@@ -44,15 +44,6 @@ struct AgentDetailView: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .background(alignment: .top) {
-            // A wash of the routine's own colour behind the header, fading into the window.
-            ZStack(alignment: .top) {
-                Color(nsColor: .windowBackgroundColor)
-                LinearGradient(colors: [definition.tint.opacity(0.16), definition.tint.opacity(0.04), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 280)
-            }
-            .ignoresSafeArea()
-        }
         .navigationTitle(definition.displayName)
         .navigationSubtitle(ScheduleDescription.describe(definition.triggers))
         .toolbar { actions }
@@ -68,7 +59,7 @@ struct AgentDetailView: View {
 
     private var header: some View {
         HStack(spacing: 16) {
-            AgentIcon(definition: definition, size: 64)
+            AgentIcon(definition: definition, size: 64, emphasis: item.health.needsAttention ? .red : nil)
             VStack(alignment: .leading, spacing: 4) {
                 Text(definition.displayName)
                     .font(.title2.weight(.semibold))

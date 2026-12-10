@@ -7,11 +7,18 @@ struct TelltaleApp: App {
 
     init() {
         NotificationRouter.shared.install()
+        #if DEBUG
+        // Screenshots in either appearance without changing the Mac's: `--demo --dark` or `--demo --light`.
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--dark") { NSApplication.shared.appearance = NSAppearance(named: .darkAqua) }
+        if arguments.contains("--light") { NSApplication.shared.appearance = NSAppearance(named: .aqua) }
+        #endif
     }
 
     var body: some Scene {
         Window("Telltale", id: "main") {
             MainWindow(store: store)
+                .appAccent()
                 .task {
                     // As the host of the unit tests, the app stays idle: no polling, no activity log written.
                     guard !AgentStore.isHostingTests else { return }
@@ -35,6 +42,7 @@ struct TelltaleApp: App {
 
         MenuBarExtra {
             MenuBarView(store: store, updater: updater)
+                .appAccent()
                 .task { if !AgentStore.isHostingTests { store.startPolling() } }
         } label: {
             MenuBarLabel(attention: store.attentionCount, browserWarning: store.showsBrowserWarning)
@@ -43,6 +51,7 @@ struct TelltaleApp: App {
 
         Settings {
             SettingsView(store: store, updater: updater)
+                .appAccent()
         }
     }
 }

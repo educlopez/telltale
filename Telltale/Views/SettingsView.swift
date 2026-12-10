@@ -1,27 +1,114 @@
 import ServiceManagement
 import SwiftUI
 
+/// The pages of Settings, listed in its sidebar.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, interface, notifications, agents, ai, about
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .general: "General"
+        case .interface: "Interface"
+        case .notifications: "Notifications"
+        case .agents: "Agents"
+        case .ai: "AI"
+        case .about: "About"
+        }
+    }
+
+    var art: SectionArt {
+        switch self {
+        case .general: .general
+        case .interface: .interface
+        case .notifications: .notifications
+        case .agents: .agents
+        case .ai: .ai
+        case .about: .about
+        }
+    }
+}
+
 struct SettingsView: View {
     @Bindable var store: AgentStore
     @Bindable var updater: Updater
+    @State private var page: SettingsPage? = SettingsView.initialPage
+    @AppStorage(ScrollBarStyle.key) private var scrollBars: ScrollBarStyle = .thin
+
+    private static var initialPage: SettingsPage {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "--settings"), index + 1 < arguments.count,
+           let page = SettingsPage(rawValue: arguments[index + 1]) { return page }
+        #endif
+        return .general
+    }
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") {
-                GeneralSettings(store: store, updater: updater)
+        NavigationSplitView {
+            List(selection: $page) {
+                status
+                    .selectionDisabled()
+                    .listRowSeparator(.hidden)
+                Section { rows(.general, .interface) }
+                Section { rows(.notifications, .agents, .ai) }
+                Section { rows(.about) }
             }
-            Tab("Agents", systemImage: "cpu") {
-                AgentsSettings(store: store)
-            }
-            Tab("AI", systemImage: "sparkles") {
-                AISettings(store: store)
-            }
-            Tab("About", systemImage: "info.circle") {
-                AboutSettings()
+            .navigationSplitViewColumnWidth(230)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            detail
+                .navigationTitle(page?.title ?? "Settings")
+        }
+        .frame(width: 780, height: 600)
+        .background { ScrollerStyler(style: scrollBars, revision: page) }
+    }
+
+    @ViewBuilder
+    private func rows(_ pages: SettingsPage...) -> some View {
+        ForEach(pages) { page in
+            Label { Text(page.title) } icon: { SectionIcon(art: page.art, size: 22) }
+                .tag(page)
+        }
+    }
+
+    /// The app and how it is doing, at the top of the sidebar.
+    private var status: some View {
+        HStack(spacing: 10) {
+            AppIconImage()
+                .frame(width: 38, height: 38)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Telltale").font(.headline)
+                Text(statusLine)
+                    .font(.subheadline)
+                    .foregroundStyle(store.attentionCount > 0 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.interpolate)
             }
         }
-        .scenePadding()
-        .frame(width: 480)
+        .padding(.vertical, 6)
+    }
+
+    private var statusLine: String {
+        if store.attentionCount > 0 {
+            return store.attentionCount == 1 ? "1 needs attention" : "\(store.attentionCount) need attention"
+        }
+        let count = store.myItems.count
+        return count == 1 ? "Watching 1 routine" : "Watching \(count) routines"
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch page ?? .general {
+        case .general: GeneralSettings(store: store, updater: updater)
+        case .interface: InterfaceSettings(store: store)
+        case .notifications: NotificationSettings(store: store)
+        case .agents: AgentsSettings(store: store)
+        case .ai: AISettings(store: store)
+        case .about: AboutSettings()
+        }
     }
 }
 
@@ -52,31 +139,12 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Notify me when a routine fails", isOn: $store.notifyOnFailure)
-                    .onChange(of: store.notifyOnFailure) { _, enabled in
-                        if enabled { Task { await store.requestNotificationPermission() } }
-                    }
-                Toggle("Show routines installed by apps", isOn: $store.showThirdParty)
-                Toggle(isOn: $store.showSystem) {
-                    Text("Show system routines")
-                    Text("Agents and daemons in /Library, shown read-only.")
-                }
-            }
-            Section {
                 Picker("Show jobs running longer than", selection: $store.longJobMinutes) {
                     Text("30 minutes").tag(30)
                     Text("1 hour").tag(60)
                     Text("2 hours").tag(120)
                     Text("4 hours").tag(240)
                 }
-                Toggle(isOn: $store.warnAboutBrowsers) {
-                    Text("Warn about headless browsers in the menu bar")
-                    Text("When one has been up for 30 minutes or keeps the display awake.")
-                }
-                Toggle("Notify me about headless browsers", isOn: $store.notifyAboutBrowsers)
-                    .onChange(of: store.notifyAboutBrowsers) { _, enabled in
-                        if enabled { Task { await store.requestNotificationPermission() } }
-                    }
             } header: {
                 Text("Running Now")
             }
@@ -100,7 +168,6 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -131,22 +198,8 @@ private struct AgentsSettings: View {
                 Text("Telltale looks for git worktrees in these folders, up to four levels deep. It skips node_modules, Library and hidden folders.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section {
-                Toggle("Notify me about new hooks", isOn: $store.notifyNewHooks)
-                Toggle("Notify me about new routines", isOn: $store.notifyNewLaunchAgents)
-                Toggle("Notify me about new MCP servers", isOn: $store.notifyNewMCPServers)
-            } header: {
-                Text("Activity")
-            } footer: {
-                Text("When an agent or an installer adds one, Telltale tells you on its next check.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            .onChange(of: store.notifyNewHooks || store.notifyNewLaunchAgents || store.notifyNewMCPServers) { _, enabled in
-                if enabled { Task { await store.requestNotificationPermission() } }
-            }
         }
         .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func addFolder() {
@@ -192,7 +245,7 @@ private struct AISettings: View {
             }
             Section {
                 ForEach(AIProvider.allCases) { provider in
-                    LabeledContent(provider.title) {
+                    LabeledContent {
                         if let cli = detected.first(where: { $0.provider == provider }) {
                             Text(cli.version.map { "\($0) · \(WorktreeFormat.path(cli.path))" } ?? WorktreeFormat.path(cli.path))
                                 .font(.callout.monospaced())
@@ -204,6 +257,12 @@ private struct AISettings: View {
                         } else {
                             Label("Not found", systemImage: "minus.circle")
                                 .foregroundStyle(.secondary)
+                        }
+                    } label: {
+                        Label {
+                            Text(provider.title)
+                        } icon: {
+                            if let brand = provider.brand { BrandTile(brand: brand, size: 20) }
                         }
                     }
                 }
@@ -224,7 +283,6 @@ private struct AISettings: View {
             }
         }
         .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
         .task { if store.aiCLIs == nil { await store.detectAI() } }
     }
 
@@ -243,8 +301,7 @@ private struct AboutSettings: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
+            AppIconImage()
                 .frame(width: 96, height: 96)
             Text("Telltale").font(.title2.weight(.semibold))
             Text("Version \(version)").foregroundStyle(.secondary)

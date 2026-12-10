@@ -114,7 +114,7 @@ private struct MenuRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                AgentIcon(definition: item.definition, size: 24)
+                AgentIcon(definition: item.definition, size: 24, emphasis: item.health.needsAttention ? .red : nil)
                 Text(item.definition.displayName)
                     .lineLimit(1)
                 Spacer(minLength: 12)

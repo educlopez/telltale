@@ -114,12 +114,12 @@ const features: {
 ];
 
 const dims: Record<string, [number, number]> = {
-  timeline: [1376, 484], stats: [1376, 356], routines: [696, 570], "exit-code": [936, 396],
+  timeline: [1376, 484], stats: [1376, 318], routines: [696, 570], "exit-code": [936, 396],
   "app-editor": [1040, 1120], days: [656, 280], menubar: [736, 928],
 };
 
 const integ = {
-  agents: ["Claude Code", "Codex", "Cursor", "Gemini CLI"],
+  agents: ["Claude Code", "Codex", "Grok Build", "Gemini CLI"],
   more: [
     { t: { g: "clock", p: "blue" }, label: "Cron jobs" },
     { t: { g: "list", p: "teal" }, label: "Login items" },
@@ -149,11 +149,12 @@ const shortcuts: { t: T; icon: string; label: string; keys: string[] }[] = [
 
 // `since` marks what has shipped, with the version it came in; the rest is coming soon.
 const soon: { t: T; title: string; body: string; since?: string }[] = [
-  { t: { g: "branch", p: "indigo" }, title: "Agent footprint", since: "1.4", body: "What Claude Code, Codex, Cursor and Gemini CLI set up: MCP servers, skills, hooks, plugins, shell lines, and worktrees left behind with the space they take." },
+  { t: { g: "sliders", p: "brand" }, title: "Your colour", since: "1.6", body: "A new look: a glass window, duotone icons, the real logo of every tool, and an accent you choose that the icons, the window and the Dock icon follow." },
+  { t: { g: "branch", p: "indigo" }, title: "Agent footprint", since: "1.4", body: "What Claude Code, Codex, Grok Build and Gemini CLI set up: MCP servers, skills, hooks, plugins, shell lines, and worktrees left behind with the space they take." },
   { t: { g: "history", p: "sky" }, title: "Activity feed", since: "1.4", body: "What changed and when: a new hook, MCP server, skill, routine or worktree, with a notification when it happens." },
   { t: { g: "server", p: "green" }, title: "Running now", since: "1.3", body: "Dev servers on forgotten ports, headless browsers that never closed, long jobs. Who started each one, and a button to stop it." },
   { t: { g: "calendar", p: "brand" }, title: "Every kind of routine", since: "1.2", body: "Create routines, see each run’s history, and find cron jobs, login items and system agents in the same place." },
-  { t: { g: "sparkle", p: "violet" }, title: "Local AI", body: "Uses the AI tools you already have, on your Mac, to explain a routine, diagnose a failure or write one from a sentence. Nothing changes without your OK." },
+  { t: { g: "sparkle", p: "violet" }, title: "Local AI", since: "1.5", body: "Uses the AI tools you already have, on your Mac, to explain a routine, diagnose a failure or write one from a sentence. Nothing changes without your OK." },
 ];
 
 const support: { t: T; title: string; body: string; link: string; href: string }[] = [
@@ -244,7 +245,7 @@ const codes = [
           <img class="app-icon" src="/images/icon.png" width="190" height="190" alt="Telltale app icon" />
         </div>
 
-        <h1>Telltale <span class="ver">1.1</span></h1>
+        <h1>Telltale <span class="ver">1.6</span></h1>
         <p class="tagline">The telltale signs of everything running on your Mac.</p>
         <p class="sub">
           Scheduled jobs, background tasks and the things your AI agents set up, in one native app. See what runs, what failed and why, and fix it.
@@ -256,7 +257,7 @@ const codes = [
         <p class="req">Free and open source · Requires macOS 26 Tahoe</p>
         <a class="newpill" href={releases}>
           <img src="/images/app-today.png" width="34" height="25" alt="" />
-          <span>1.1 now available</span>
+          <span>1.6 now available</span>
           <Icon name="arrowRight" size={14} />
         </a>
       </section>
@@ -559,9 +560,9 @@ const codes = [
           <article class="bc glyphs reveal">
             <div>
               <h3>Icons that guess the job.</h3>
-              <p>Each routine gets an icon that fits what it does.</p>
+              <p>Duotone icons for what each routine does, and the real logo of the tool it runs: Claude Code, Codex, Grok Build, Node and more than eighty others.</p>
             </div>
-            <img src="/images/panels/glyphs.png" width="518" height="244" alt="Eighteen glossy routine icons: messages, documents, drives, calendars, mail, charts and more." loading="lazy" />
+            <img src="/images/panels/glyphs.png" width="518" height="244" alt="Eighteen duotone routine icons in the accent colour: messages, receipts, drives, calendars, mail, charts and more." loading="lazy" />
           </article>
           <article class="bc reveal">
             <h3>The next three runs.</h3>
@@ -616,12 +617,12 @@ const codes = [
           <article class="bc reveal">
             <div class="glass" aria-hidden="true"><i></i><i></i></div>
             <h3>Liquid Glass.</h3>
-            <p>The macOS 26 look, everywhere.</p>
+            <p>Content floats on a translucent window. Prefer it opaque? Switch to Classic.</p>
           </article>
           <article class="bc reveal">
             <div class="ld" aria-hidden="true"><i></i><i></i></div>
-            <h3>Light and dark.</h3>
-            <p>It follows your Mac’s appearance.</p>
+            <h3>Your colour.</h3>
+            <p>Pick an accent: the icons, the window and the Dock icon follow it, in light and dark.</p>
           </article>
         </div>
       </section>

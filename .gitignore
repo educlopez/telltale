@@ -5,3 +5,4 @@ Telltale.xcodeproj/
 Telltale/Resources/Info.plist
 .vercel
 .env*
+Telltale/Resources/Nucleo.xcassets/

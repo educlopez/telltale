@@ -3,7 +3,12 @@ import SwiftUI
 struct MainWindow: View {
     @Bindable var store: AgentStore
     @State private var query = ""
+    @State private var showsSidebar = true
+    @AppStorage(WindowStyle.key) private var windowStyle: WindowStyle = .glass
+    @AppStorage(AppearanceChoice.key) private var appearance: AppearanceChoice = .auto
+    @AppStorage(ScrollBarStyle.key) private var scrollBars: ScrollBarStyle = .thin
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         content
@@ -15,18 +20,92 @@ struct MainWindow: View {
                     openWindow(id: "main")
                     NSApp.activate()
                 }
+                #if DEBUG
+                // Screenshots of Settings: `--demo --settings interface`.
+                if ProcessInfo.processInfo.arguments.contains("--settings") { openSettings() }
+                #endif
             }
     }
 
     private var content: some View {
-        presentations(
+        presentations(layout)
+        .frame(minWidth: 860, minHeight: 560)
+        // Glass: one translucent surface under the sidebar and around the pane, which floats on it.
+        .containerBackground(for: .window) {
+            if windowStyle == .glass { WindowBackdrop() } else { Rectangle().fill(.windowBackground) }
+        }
+        .background { ScrollerStyler(style: scrollBars, revision: store.selection) }
+        .onChange(of: appearance, initial: true) { _, choice in choice.apply() }
+    }
+
+    /// Glass: the sidebar sits straight on the window's blurred backdrop and the content floats beside it
+    /// as a pane, with nothing between them. Classic: the system split view.
+    @ViewBuilder
+    private var layout: some View {
+        if windowStyle == .glass {
+            HStack(spacing: 0) {
+                if showsSidebar {
+                    glassSidebar
+                        .frame(width: 290)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .pane()
+                    .padding(.trailing, 10)
+                    .padding(.bottom, 10)
+                    .padding(.leading, showsSidebar ? 0 : 10)
+            }
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button {
+                        withAnimation(.smooth) { showsSidebar.toggle() }
+                    } label: {
+                        Label(showsSidebar ? "Hide Sidebar" : "Show Sidebar", systemImage: "sidebar.left")
+                    }
+                    .keyboardShortcut("s", modifiers: [.command, .control])
+                    .help(showsSidebar ? "Hide the sidebar" : "Show the sidebar")
+                }
+                ToolbarItemGroup(placement: .navigation) { sidebarActions }
+            }
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        } else {
             NavigationSplitView {
-                sidebar
+                sidebarList
+                    .searchable(text: $query, placement: .sidebar, prompt: "Search")
+                    // A bar, not an inset, so the list fades under it as it scrolls.
+                    .safeAreaBar(edge: .bottom) { sidebarFooter }
+                    .toolbar { ToolbarItemGroup { sidebarActions } }
+                    .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 380)
             } detail: {
                 detail
             }
-        )
-        .frame(minWidth: 860, minHeight: 560)
+        }
+    }
+
+    private var glassSidebar: some View {
+        VStack(spacing: 0) {
+            SidebarSearchField(text: $query)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+            GlassSidebar(store: store, query: query) { sidebarFooter }
+        }
+    }
+
+    @ViewBuilder
+    private var sidebarActions: some View {
+        Button { store.isCreatingRoutine = true } label: {
+            Label("New Routine…", systemImage: "plus")
+        }
+        .help("Create a routine that runs a script, an app or a command")
+        Button {
+            Task { await store.refreshAll() }
+        } label: {
+            Label("Refresh", systemImage: "arrow.clockwise")
+                .symbolEffect(.rotate, value: store.lastRefresh)
+        }
+        .keyboardShortcut("r")
+        .help("Check every routine now")
     }
 
     @ViewBuilder
@@ -113,11 +192,10 @@ struct MainWindow: View {
         return { text in try await store.suggestRoutine(from: text) }
     }
 
-    private var sidebar: some View {
+    private var sidebarList: some View {
         List(selection: $store.selection) {
             if query.isEmpty {
-                Label("Today", systemImage: "sun.horizon.fill")
-                    .symbolRenderingMode(.multicolor)
+                Label { Text("Today") } icon: { SectionIcon(art: .today, size: 22) }
                     .badge(store.attentionCount)
                     .tag(AgentStore.todayID)
                 Label {
@@ -128,7 +206,7 @@ struct MainWindow: View {
                 .badge(store.runningBadgeCount)
                     .tag(AgentStore.runningNowID)
                     .help(store.unhiddenRunning.headline)
-                Label("Activity", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                Label { Text("Activity") } icon: { SectionIcon(art: .activity, size: 22) }
                     .badge(store.activityToday.count)
                     .tag(AgentStore.activityID)
                     .help("What changed on this Mac")
@@ -163,10 +241,10 @@ struct MainWindow: View {
                             }
                     }
                     if query.isEmpty {
-                        SidebarTile(title: "Worktrees", subtitle: worktreeSubtitle, symbol: "arrow.triangle.branch", tint: .purple)
+                        SidebarTile(title: "Worktrees", subtitle: worktreeSubtitle, art: .worktrees)
                             .badge(store.leftOverWorktrees.count)
                             .tag(AgentStore.worktreesID)
-                        SidebarTile(title: "Shell Startup", subtitle: "Lines tools added to ~/.zshrc", symbol: "apple.terminal.fill", tint: .gray)
+                        SidebarTile(title: "Shell Startup", subtitle: "Lines tools added to ~/.zshrc", art: .shell)
                             .tag(AgentStore.shellID)
                     }
                 }
@@ -174,7 +252,7 @@ struct MainWindow: View {
             if query.isEmpty {
                 Section("Login Items") {
                     HStack(spacing: 10) {
-                        GlyphTile(symbol: "person.badge.clock.fill", tint: .gray, size: 28)
+                        SectionIcon(art: .loginItems, size: 26)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Login & Background")
                             Text("Apps that open at login")
@@ -201,7 +279,7 @@ struct MainWindow: View {
                 }
             }
         }
-        .searchable(text: $query, placement: .sidebar, prompt: "Search")
+        .listStyle(.sidebar)
         .overlay {
             if store.items.isEmpty && store.lastRefresh != nil {
                 ContentUnavailableView("No Routines", systemImage: "sun.horizon", description: Text("Nothing in ~/Library/LaunchAgents yet."))
@@ -209,27 +287,6 @@ struct MainWindow: View {
                 ContentUnavailableView.search(text: query)
             }
         }
-        // A bar, not an inset, so the list fades under it as it scrolls.
-        .safeAreaBar(edge: .bottom) { sidebarFooter }
-        .toolbar {
-            ToolbarItem {
-                Button { store.isCreatingRoutine = true } label: {
-                    Label("New Routine…", systemImage: "plus")
-                }
-                .help("Create a routine that runs a script, an app or a command")
-            }
-            ToolbarItem {
-                Button {
-                    Task { await store.refreshAll() }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                        .symbolEffect(.rotate, value: store.lastRefresh)
-                }
-                .keyboardShortcut("r")
-                .help("Check every routine now")
-            }
-        }
-        .navigationSplitViewColumnWidth(min: 250, ideal: 290, max: 380)
     }
 
     private func agentTools(matching query: String) -> [AgentTool] {
@@ -304,12 +361,11 @@ struct AgentContextMenu: View {
 struct SidebarTile: View {
     let title: String
     let subtitle: String
-    let symbol: String
-    let tint: Color
+    let art: SectionArt
 
     var body: some View {
         HStack(spacing: 10) {
-            GlyphTile(symbol: symbol, tint: tint, size: 28)
+            SectionIcon(art: art, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).lineLimit(1)
                 Text(subtitle)
@@ -320,5 +376,39 @@ struct SidebarTile: View {
             }
         }
         .padding(.vertical, 3)
+    }
+}
+
+/// The search field at the top of the glass sidebar.
+struct SidebarSearchField: View {
+    @Binding var text: String
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Search", text: $text)
+                .textFieldStyle(.plain)
+                .focused($isFocused)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear Search")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(.primary.opacity(isFocused ? 0.09 : 0.06), in: .capsule)
+        .overlay { Capsule().strokeBorder(.primary.opacity(0.06), lineWidth: 0.5) }
+        .background {
+            // Command-F reaches the field from anywhere in the window.
+            Button("Find") { isFocused = true }
+                .keyboardShortcut("f")
+                .hidden()
+        }
     }
 }

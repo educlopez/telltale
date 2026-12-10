@@ -78,6 +78,12 @@ design/       source for the icon layers
 - **Language**: UI, code, comments and docs in English.
 - **Tests**: Swift Testing (`@Test`, `#expect`). Parsing and plist editing need unit tests; views get snapshot tests (`SnapshotTests`: schedule editor, New Routine sheet, History section, menu bar, Running Now, Agents, Worktrees, Activity, Shell Startup).
 
+## Icons
+
+- **Tool logos** (`Telltale/Resources/Brands.xcassets`, `ToolBrand+Catalog.swift`) come from Simple Icons (CC0) and Lobe Icons (MIT), see `THIRD_PARTY_NOTICES.md`. Regenerate with `python3 -I scripts/brands.py <simple-icons package> <lobe icons package>`. Keep tool names current (Cursor is Grok Build, Windsurf is Devin Desktop) and check a rename before you ship it.
+- **Duotone glyphs** come from Nucleo (`nucleo-ui-fill-duo-18`), licensed to the maintainer and never committed. `NUCLEO_LICENSE_KEY=… python3 -I scripts/nucleo-icons.py` writes them to `Telltale/Resources/Nucleo.xcassets` (git-ignored); the Release workflow does the same with the `NUCLEO_LICENSE_KEY` secret. Without it the app uses SF Symbols, so CI and contributors build as usual. The table in `NucleoGlyph.names` stays under 100 icons, Nucleo's limit for public projects.
+- **Accent**: every icon, the now line, the window wash and the Dock icon use the accent from Settings > Interface (`AppAccent`, default orange). `AppAccent.ink` adjusts it to 3:1 contrast with the icon box; red stays for failures only.
+
 ## Landing page
 
 `site/` is an Astro site. `cd site && pnpm install && pnpm dev`. Vercel builds it on every push to `main` that touches `site/` (the project's ignored-build step is `git diff --quiet HEAD^ HEAD -- :/site`).

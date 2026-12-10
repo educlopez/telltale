@@ -85,7 +85,7 @@ struct RunningNowView: View {
 
     private var header: some View {
         HStack(spacing: 16) {
-            GlyphTile(symbol: "waveform.path.ecg", tint: .green, size: 64)
+            SectionIcon(art: .runningNow, size: 64)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Running Now")
                     .font(.title2.weight(.semibold))
@@ -161,7 +161,7 @@ struct RunningGroupRow: View {
             ForEach(group.items) { RunningRow(store: store, item: $0) }
         } label: {
             HStack(spacing: 12) {
-                GlyphTile(symbol: "folder.fill", tint: group.leftBehindCount > 0 ? .orange : .blue, size: 32)
+                NeutralTile(symbol: "folder.fill", size: 32)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(group.name)
@@ -222,7 +222,11 @@ struct RunningRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            GlyphTile(symbol: item.symbol, tint: item.tint, size: 32)
+            if let brand = item.brand {
+                BrandTile(brand: brand, size: 32)
+            } else {
+                NeutralTile(symbol: item.symbol, size: 32)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(item.title)
@@ -346,7 +350,7 @@ struct StarterChip: View {
     let starter: Starter
 
     var body: some View {
-        InfoChip(title: starter.title, symbol: starter.symbol)
+        InfoChip(title: starter.title, symbol: starter.symbol, brand: starter.brand)
             .help("Started by \(starter.title)")
             .accessibilityLabel("Started by \(starter.title)")
     }
@@ -366,9 +370,19 @@ struct LeftBehindChip: View {
 struct InfoChip: View {
     let title: String
     let symbol: String
+    var brand: ToolBrand? = nil
 
     var body: some View {
-        Label(title, systemImage: symbol)
+        Label {
+            Text(title)
+        } icon: {
+            if let brand {
+                Image(brand.assetName).resizable().renderingMode(.template).aspectRatio(contentMode: .fit)
+                    .frame(width: 11, height: 11)
+            } else {
+                Image(systemName: symbol)
+            }
+        }
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -395,12 +409,7 @@ struct WarningChip: View {
 
 /// The sidebar's Running Now symbol: green, and the selection's own colour when the row is selected.
 struct RunningNowSidebarIcon: View {
-    @Environment(\.backgroundProminence) private var prominence
-
-    var body: some View {
-        Image(systemName: "waveform.path.ecg")
-            .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.green))
-    }
+    var body: some View { SectionIcon(art: .runningNow, size: 22) }
 }
 
 extension RunningItem {
