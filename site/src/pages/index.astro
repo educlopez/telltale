@@ -1,7 +1,10 @@
 ---
 import Icon from "../components/Icon.astro";
 import GlassTile from "../components/GlassTile.astro";
+import { getProjects } from "../lib/projects";
 import "../styles/global.css";
+
+const projects = await getProjects();
 
 const download = "https://github.com/educlopez/telltale/releases/latest";
 const repo = "https://github.com/educlopez/telltale";
@@ -677,6 +680,12 @@ const codes = [
     </main>
 
     <footer class="wrap">
+      <nav class="more" aria-labelledby="more-label">
+        <p id="more-label">More from Eduardo</p>
+        <ul>
+          {projects.map((p) => <li><a href={p.url} title={p.note}>{p.name}</a></li>)}
+        </ul>
+      </nav>
       <p>Made by <a href="https://educalvolopez.com">Eduardo Calvo</a>. MIT License.</p>
       <p><a href={repo}>GitHub</a> · <a href={releases}>Release notes</a> · <a href={issues}>Issues</a></p>
     </footer>
@@ -924,6 +933,8 @@ const codes = [
 
   footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 28px 0 44px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text-3); }
   footer a { color: var(--text-2); }
+  .more { flex-basis: 100%; }
+  .more ul { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 8px 0 0; padding: 0; list-style: none; }
 
   @keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
   @keyframes rise { from { opacity: 0; transform: translate(-50%, 30px) scale(0.92); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
